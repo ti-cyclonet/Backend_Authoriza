@@ -69,4 +69,26 @@ export class BasicData {
   @Column({ name: 'avatar_url', type: 'text', nullable: true })
   @Expose()
   avatarUrl: string | null;
+
+  // Datos con los que CycloNet le factura al titular (los configura el tenant
+  // desde su app, p. ej. InOut › Configuración › Datos de facturación). La
+  // razón social, el documento, el teléfono y el contacto ya viven en
+  // BasicData / LegalEntityData / NaturalPersonData; aquí solo lo que faltaba.
+  @Column({ name: 'billing_address', type: 'varchar', length: 255, nullable: true })
+  @Expose()
+  billingAddress: string | null;
+
+  @Column({ name: 'billing_city', type: 'varchar', length: 120, nullable: true })
+  @Expose()
+  billingCity: string | null;
+
+  /** Correo donde el titular recibe las facturas (si no, el de la cuenta). */
+  @Column({ name: 'billing_email', type: 'varchar', length: 255, nullable: true })
+  @Expose()
+  billingEmail: string | null;
+
+  /** '48' responsable de IVA, '49' no responsable (códigos de la DIAN). */
+  @Column({ name: 'tax_regime', type: 'varchar', length: 3, nullable: true })
+  @Expose()
+  taxRegime: '48' | '49' | null;
 }
