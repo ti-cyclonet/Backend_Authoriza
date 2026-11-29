@@ -1,3 +1,4 @@
+import { NumberingSnapshot } from '../numbering/invoice-numbering.entity';
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { Contract } from '../../contract/entities/contract.entity';
@@ -103,6 +104,11 @@ export class Invoice {
 
   @Column({ type: 'decimal', precision: 6, scale: 4, nullable: true })
   lateFeePercentage?: number;
+
+  // Numeración con la que salió (null = consecutivo DF sin resolución DIAN).
+  // El PDF decide con esto si es factura de venta o cuenta de cobro.
+  @Column({ type: 'jsonb', nullable: true })
+  numbering?: NumberingSnapshot | null;
 
   // Payment rejection reason (shown to client when payment is rejected)
   @Column({ type: 'text', nullable: true })

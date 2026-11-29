@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ContractAddon } from '../einvoicing/entities/contract-addon.entity';
 import { EinvoiceDocument } from '../einvoicing/entities/einvoice-document.entity';
 import { AddonCharge, addonCharges } from '../einvoicing/addon-plans';
@@ -11,6 +11,7 @@ import { ContractStatus } from '../contract/enums/contract-status.enum';
 import { PaymentMode } from '../contract/enums/payment-mode.enum';
 import { GlobalParametersPeriods } from '../global-parameters-periods/entities/global-parameters-periods.entity';
 import { GlobalParametersForInvoices } from '../global-parameters-invoices/entities/global-parameters-for-invoices.entity';
+import { InvoiceNumberingService } from './numbering/invoice-numbering.service';
 import { EntityCodeService } from '../entity-codes/services/entity-code.service';
 
 @Injectable()
@@ -27,6 +28,8 @@ export class InvoiceGeneratorService {
     @InjectRepository(GlobalParametersForInvoices)
     private globalParametersForInvoicesRepository: Repository<GlobalParametersForInvoices>,
     private entityCodeService: EntityCodeService,
+    // Opcional para que los tests que arman el servicio a mano sigan igual
+    @Optional() private invoiceNumbering?: InvoiceNumberingService,
   ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
@@ -247,8 +250,11 @@ export class InvoiceGeneratorService {
       cubiertaPorCredito = false;
     }
 
-    // Generar código usando EntityCodeService
-    const code = await this.entityCodeService.generateCode('Invoice');
+    // Número de la factura: la numeración activa (FactoNet → Configuración)
+    // o, si no hay, el consecutivo DF de siempre.
+    const { code, numbering } = this.invoiceNumbering
+      ? await this.invoiceNumbering.nextCode()
+      : { code: await this.entityCodeService.generateCode('Invoice'), numbering: null };
 
     // Agregar parámetros globales como objeto JSON con valores calculados
     // Excluir late_fee_penalty — se calcula dinámicamente al consultar
@@ -275,6 +281,7 @@ export class InvoiceGeneratorService {
 
     const invoice = this.invoiceRepository.create({
       code,
+      numbering,
       value: calculatedValue,
       issueDate,
       expirationDate,
