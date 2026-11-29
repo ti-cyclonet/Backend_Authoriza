@@ -49,6 +49,8 @@ export class InvoicesService {
       .leftJoinAndSelect('user.basicData', 'basicData')
       .leftJoinAndSelect('basicData.legalEntityData', 'legalEntityData')
       .leftJoinAndSelect('basicData.naturalPersonData', 'naturalPersonData')
+      // Tipo de documento del cliente (NIT / CC…) para la factura de FactoNet
+      .leftJoinAndSelect('basicData.documentType', 'documentType')
       .leftJoinAndSelect('invoice.contract', 'contract')
       .orderBy('invoice.createdAt', 'DESC');
 
