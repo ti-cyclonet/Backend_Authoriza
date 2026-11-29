@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException, Logger, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, ConflictException, Optional } from '@nestjs/common';
 import { pesos, totalFactura } from '../notifications/plantillas-facturacion';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between } from 'typeorm';
 import { Invoice, InvoiceStatus } from './entities/invoice.entity';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
+import { InvoiceNumberingService } from './numbering/invoice-numbering.service';
 import { EntityCodeService } from '../entity-codes/services/entity-code.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
@@ -30,11 +31,14 @@ export class InvoicesService {
     private entityCodeService: EntityCodeService,
     private notificationsService: NotificationsService,
     private cloudinaryService: CloudinaryService,
+    @Optional() private invoiceNumbering?: InvoiceNumberingService,
   ) {}
 
   async create(createInvoiceDto: CreateInvoiceDto): Promise<Invoice> {
-    const code = await this.entityCodeService.generateCode('Invoice');
-    const invoice = this.invoiceRepository.create({ ...createInvoiceDto, code });
+    const { code, numbering } = this.invoiceNumbering
+      ? await this.invoiceNumbering.nextCode()
+      : { code: await this.entityCodeService.generateCode('Invoice'), numbering: null };
+    const invoice = this.invoiceRepository.create({ ...createInvoiceDto, code, numbering });
     return await this.invoiceRepository.save(invoice);
   }
 

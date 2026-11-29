@@ -17,18 +17,21 @@ import { UserDependency } from '../user-dependencies/entities/user-dependency.en
 import { User } from '../users/entities/user.entity';
 import { JwtModule } from '@nestjs/jwt';
 import { jwtConstants } from '../auth/constants';
+import { InvoiceNumbering } from './numbering/invoice-numbering.entity';
+import { InvoiceNumberingService } from './numbering/invoice-numbering.service';
+import { InvoiceNumberingController } from './numbering/invoice-numbering.controller';
 import { InternalOrAdminGuard } from '../notifications/guards/internal-or-admin.guard';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Invoice, Contract, GlobalParametersPeriods, GlobalParametersForInvoices, UserDependency, User]),
+    TypeOrmModule.forFeature([Invoice, InvoiceNumbering, Contract, GlobalParametersPeriods, GlobalParametersForInvoices, UserDependency, User]),
     EntityCodesModule,
     NotificationsModule,
     CloudinaryModule,
     JwtModule.register({ secret: jwtConstants.secret }),
   ],
-  controllers: [InvoicesController, PublicInvoicesController],
-  providers: [InvoicesService, InvoiceGeneratorService, InvoiceSweepService, InvoiceLifecycleCron, InternalOrAdminGuard],
+  controllers: [InvoicesController, PublicInvoicesController, InvoiceNumberingController],
+  providers: [InvoicesService, InvoiceNumberingService, InvoiceGeneratorService, InvoiceSweepService, InvoiceLifecycleCron, InternalOrAdminGuard],
   // JwtModule + guard exportados para SweepModule (mismo control de acceso)
   exports: [InvoicesService, InvoiceGeneratorService, InvoiceSweepService, JwtModule, InternalOrAdminGuard]
 })
