@@ -48,9 +48,10 @@ export class InvoiceNumberingService {
   async list() {
     const hoy = hoyBogota();
     const rows = await this.repo.find({ order: { createdAt: 'DESC' } });
+    const usos = await this.usosPorNumeracion();
     return rows.map((n) => ({
       ...n,
-      used: n.nextNumber > n.rangeFrom,
+      used: (usos.get(n.id) || 0) > 0,
       remaining: Math.max(0, n.rangeTo - n.nextNumber + 1),
       nextCode: n.nextNumber <= n.rangeTo ? formatInvoiceCode(n.prefix, n.nextNumber, n.digitLength) : null,
       blocked: bloqueoParaEmitir(n, hoy),
@@ -64,6 +65,12 @@ export class InvoiceNumberingService {
     const nextNumber = dto.nextNumber ?? dto.rangeFrom;
     const digitLength = dto.digitLength ?? (dto.kind === 'DIAN' ? 0 : 5);
     await this.assertCodigoLibre(prefix, nextNumber, digitLength);
+    // Si se pide activarla, validar antes de guardar: así un error no deja
+    // creada una numeración que el usuario cree que no se guardó.
+    if (dto.activate) {
+      const bloqueo = bloqueoParaEmitir({ kind: dto.kind, nextNumber, rangeTo: dto.rangeTo, validFrom: dto.validFrom ?? null, validTo: dto.validTo ?? null }, hoyBogota());
+      if (bloqueo) throw new BadRequestException(`${bloqueo} Créala sin activarla y actívala cuando esté vigente.`);
+    }
 
     const n = this.repo.create({
       kind: dto.kind, prefix, rangeFrom: dto.rangeFrom, rangeTo: dto.rangeTo, nextNumber, digitLength,
@@ -103,7 +110,7 @@ export class InvoiceNumberingService {
   async remove(id: string) {
     const n = await this.repo.findOneBy({ id });
     if (!n) throw new NotFoundException('Numeración no encontrada.');
-    if (n.nextNumber > n.rangeFrom) throw new ConflictException('Esta numeración ya se usó en facturas; no se puede borrar. Desactívala.');
+    if ((await this.usosPorNumeracion()).get(id)) throw new ConflictException('Esta numeración ya se usó en facturas; no se puede borrar. Desactívala.');
     await this.repo.delete({ id });
     return { deleted: true };
   }
@@ -124,17 +131,43 @@ export class InvoiceNumberingService {
       if (!n) return null;
       const bloqueo = bloqueoParaEmitir(n, hoyBogota());
       if (bloqueo) throw new BadRequestException(`${bloqueo} Actualiza la numeración en FactoNet → Configuración.`);
-      const code = formatInvoiceCode(n.prefix, n.nextNumber, n.digitLength);
-      await m.update(InvoiceNumbering, { id: n.id }, { nextNumber: n.nextNumber + 1 });
+      // Salta códigos que ya existan (p. ej. una interna "DF" que retoma el
+      // consecutivo de antes): el código de factura es único.
+      let next = n.nextNumber;
+      let code = formatInvoiceCode(n.prefix, next, n.digitLength);
+      while (await m.exists(Invoice, { where: { code } })) {
+        next += 1;
+        if (next > n.rangeTo) throw new BadRequestException('Se agotó el rango de numeración de facturas. Actualiza la numeración en FactoNet → Configuración.');
+        code = formatInvoiceCode(n.prefix, next, n.digitLength);
+      }
+      await m.update(InvoiceNumbering, { id: n.id }, { nextNumber: next + 1 });
       return { code, numbering: snapshotOf(n) };
     });
     if (result) return result;
-    return { code: await this.entityCodeService.generateCode('Invoice'), numbering: null };
+    // Consecutivo DF de siempre; si una numeración interna "DF" ya usó ese
+    // código mientras estuvo activa, se sigue al próximo libre.
+    for (let i = 0; i < 1000; i++) {
+      const code = await this.entityCodeService.generateCode('Invoice');
+      if (!(await this.invoices.exists({ where: { code } }))) return { code, numbering: null };
+    }
+    throw new ConflictException('No se encontró un número de factura libre en el consecutivo DF.');
+  }
+
+  /** Cuántas facturas salieron con cada numeración. */
+  private async usosPorNumeracion(): Promise<Map<string, number>> {
+    const rows: { id: string; n: string }[] = await this.invoices
+      .createQueryBuilder('i')
+      .select("i.numbering->>'id'", 'id')
+      .addSelect('COUNT(*)', 'n')
+      .where('i.numbering IS NOT NULL')
+      .groupBy("i.numbering->>'id'")
+      .getRawMany();
+    return new Map(rows.map((r) => [r.id, Number(r.n)]));
   }
 
   private async assertCodigoLibre(prefix: string, n: number, digitLength: number) {
     const code = formatInvoiceCode(prefix, n, digitLength);
-    if (await this.invoices.exist({ where: { code } })) {
+    if (await this.invoices.exists({ where: { code } })) {
       throw new ConflictException(`Ya existe una factura ${code}. Elige otro prefijo o próximo número.`);
     }
   }
