@@ -110,6 +110,14 @@ export class Invoice {
   @Column({ type: 'jsonb', nullable: true })
   numbering?: NumberingSnapshot | null;
 
+  // IVA del plan al generarla (GRAVADO / EXCLUIDO / null sin definir) y, si
+  // es excluido, el fundamento que se imprime en el PDF.
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  taxTreatment?: 'GRAVADO' | 'EXCLUIDO' | null;
+
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  taxNote?: string | null;
+
   // Payment rejection reason (shown to client when payment is rejected)
   @Column({ type: 'text', nullable: true })
   rejectionReason?: string;
