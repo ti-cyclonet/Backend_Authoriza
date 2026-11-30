@@ -53,6 +53,16 @@ export class Package {
   @Column({ type: 'varchar', length: 50, nullable: true })
   targetApplication?: string;
 
+  // IVA del plan: 'GRAVADO' (lleva IVA) o 'EXCLUIDO' (p. ej. computación en
+  // la nube). null = sin definir: la factura se calcula como antes. Ver
+  // src/invoices/tax-treatment.ts. Lo define el contador.
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  taxTreatment?: 'GRAVADO' | 'EXCLUIDO' | null;
+
+  // Fundamento que se imprime en la factura cuando es EXCLUIDO.
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  taxNote?: string | null;
+
   @OneToMany(() => ConfigurationPackage, (config) => config.package)
   configurations: ConfigurationPackage[];
 
