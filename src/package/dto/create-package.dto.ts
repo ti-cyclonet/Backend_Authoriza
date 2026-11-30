@@ -7,6 +7,9 @@ import {
   IsInt,
   IsUUID,
   IsNumber,
+  IsIn,
+  MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CreateUsageLimitVariableDto } from '../../usage-limit-variables/dto/create-usage-limit-variable.dto';
@@ -52,6 +55,19 @@ export class CreatePackageDto {
 
   @IsOptional()
   isBillable?: boolean = true;
+
+  /** IVA del plan: GRAVADO, EXCLUIDO o null/'' (sin definir). */
+  @IsOptional()
+  @ValidateIf((o) => o.taxTreatment !== null && o.taxTreatment !== '')
+  @IsIn(['GRAVADO', 'EXCLUIDO'], { message: 'El IVA del plan debe ser GRAVADO o EXCLUIDO.' })
+  taxTreatment?: 'GRAVADO' | 'EXCLUIDO' | '' | null;
+
+  /** Fundamento que sale en la factura si es EXCLUIDO. */
+  @IsOptional()
+  @ValidateIf((o) => o.taxNote !== null)
+  @IsString()
+  @MaxLength(200)
+  taxNote?: string | null;
 
   // Landing page fields
   @IsOptional()

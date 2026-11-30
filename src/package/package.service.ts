@@ -1,3 +1,4 @@
+import { normalizarTratamiento } from '../invoices/tax-treatment';
 import { BadRequestException, Injectable, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ILike, Repository } from 'typeorm';
@@ -118,6 +119,8 @@ export class PackageService {
       isHighlighted: dto.isHighlighted || false,
       ctaLabel: dto.ctaLabel || 'Elegir Plan',
       ctaType: dto.ctaType || 'register',
+      taxTreatment: normalizarTratamiento(dto.taxTreatment),
+      taxNote: dto.taxNote?.trim() || null,
       code,
     });
 
@@ -208,7 +211,10 @@ export class PackageService {
     const { images, usageLimitVariables: rawVariables, ...packageData } = updatePackageDto;
 
     // 1) Actualizar solo datos del paquete (exclude nested relations)
-    const { configurations, ...scalarPackageData } = packageData;
+    const { configurations, ...scalarPackageData } = packageData as any;
+    // '' (sin definir) se guarda como null
+    if ('taxTreatment' in scalarPackageData) scalarPackageData.taxTreatment = normalizarTratamiento(scalarPackageData.taxTreatment);
+    if ('taxNote' in scalarPackageData) scalarPackageData.taxNote = scalarPackageData.taxNote?.trim() || null;
     if (Object.keys(scalarPackageData).length > 0) {
       await this.packageRepository.update(id, scalarPackageData);
     }
