@@ -555,6 +555,40 @@ export class InvoicesService {
         }
       }
     }
+
+    // El emisor también se entera: el principal de CycloNet y los demás
+    // administradores de FactoNet (rol adminFactonet activo).
+    const admins = await this.userRepository
+      .createQueryBuilder('user')
+      .innerJoin('user_roles', 'ur', 'ur."userId" = user.id')
+      .innerJoin('rol', 'r', 'r.id = ur."roleId"')
+      .leftJoinAndSelect('user.basicData', 'basicData')
+      .leftJoinAndSelect('basicData.legalEntityData', 'legalEntityData')
+      .leftJoinAndSelect('basicData.naturalPersonData', 'naturalPersonData')
+      .where('r."strName" = :roleName', { roleName: 'adminFactonet' })
+      .andWhere('ur.status = :status', { status: 'ACTIVE' })
+      .getMany();
+    const avisados = new Set<string>();
+    for (const admin of admins) {
+      const email = admin.strUserName;
+      if (!email || avisados.has(email)) continue;
+      avisados.add(email);
+      try {
+        await this.notificationsService.sendByTemplate('INVOICE_ISSUED_ADMIN', email, {
+          customerName: admin.basicData?.legalEntityData?.businessName
+            || admin.basicData?.naturalPersonData?.firstName
+            || email,
+          clientName: principalName || 'Cliente',
+          clientEmail: principalEmail || 'N/A',
+          invoiceCode,
+          amount: pesos(totalFactura(invoice)),
+          factonetUrl,
+          year,
+        });
+      } catch (err) {
+        this.logger.warn(`Failed to send invoice notification to FactoNet admin ${email}: ${err.message}`);
+      }
+    }
   }
 
   async checkInvoicesInPeriod(startDate: string, endDate: string): Promise<{ hasInvoices: boolean; count: number }> {
