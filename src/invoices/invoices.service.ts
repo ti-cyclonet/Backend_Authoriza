@@ -526,18 +526,25 @@ export class InvoicesService {
       }
     }
 
-    // Find dependents (admin users) and send to them
+    // Además del titular, solo los dependientes firmantes autorizados reciben la
+    // factura: los demás (operadores, meseros, etc.) no gestionan la facturación.
     if (invoice.user?.id) {
       const dependencies = await this.userDependencyRepository.find({
-        where: { principalUserId: invoice.user.id, status: 'ACTIVE' },
+        where: { principalUserId: invoice.user.id, status: 'ACTIVE', isAuthorizedSigner: true },
       });
 
       for (const dep of dependencies) {
-        const depUser = await this.userRepository.findOne({ where: { id: dep.dependentUserId } });
+        const depUser = await this.userRepository.findOne({
+          where: { id: dep.dependentUserId },
+          relations: ['basicData', 'basicData.legalEntityData', 'basicData.naturalPersonData'],
+        });
         if (depUser?.strUserName) {
+          const depName = depUser.basicData?.legalEntityData?.businessName
+            || depUser.basicData?.naturalPersonData?.firstName
+            || depUser.strUserName;
           try {
             await this.notificationsService.sendByTemplate('INVOICE_ISSUED', depUser.strUserName, {
-              customerName: depUser.strUserName,
+              customerName: depName,
               invoiceCode,
               factonetUrl,
               year,
