@@ -64,6 +64,20 @@ function correo(o: { titulo: string; color?: string; parrafos: string[]; destaca
 
 export const PLANTILLAS_FACTURACION: PlantillaFacturacion[] = [
   {
+    // Para el emisor: el principal de CycloNet y los administradores de FactoNet
+    code: 'INVOICE_ISSUED_ADMIN',
+    subject: 'Se emitió la factura {{invoiceCode}} a {{clientName}} - FactoNet',
+    htmlBody: correo({
+      titulo: 'Factura emitida',
+      parrafos: [
+        'Se emitió la factura <strong>{{invoiceCode}}</strong> a nombre de <strong>{{clientName}}</strong> ({{clientEmail}}).',
+        'El cliente y sus firmantes autorizados ya recibieron el aviso para pagarla en FactoNet.',
+      ],
+      destacado: 'Valor de la factura: <strong>{{amount}}</strong>',
+      boton: 'Ver facturas en FactoNet',
+    }),
+  },
+  {
     code: 'INVOICE_DUE_SOON',
     subject: 'Tu factura {{invoiceCode}} vence el {{dueDate}} - FactoNet',
     htmlBody: correo({
