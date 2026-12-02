@@ -39,7 +39,11 @@ export default class ShotraPackagesSeed {
     const entityCodeService = new EntityCodeService(entityCodeRepo);
 
     // ================================================================
-    // PAQUETE 1: SHOTRA FREE
+    // PAQUETE 1: SHOTRA FREE (RETIRADO)
+    // Shotra ya no usa paquete gratuito: al registrarse el usuario recibe el
+    // rol userShotra SIN contrato, usa toda la app y paga comisión desde el
+    // primer servicio (ver auth/base-apps.ts). El paquete se conserva solo por
+    // los contratos que ya existen; no sale en la landing ni se ofrece.
     // ================================================================
     const freePackageName = 'SHOTRA FREE';
     let freePkg = await packageRepo.findOne({ where: { name: freePackageName } });
@@ -51,26 +55,27 @@ export default class ShotraPackagesSeed {
         code,
         displayName: 'SHOTRA FREE',
         description:
-          'Marketplace completo y sin límites. Publica solicitudes y envía propuestas ilimitadas. Comisión estándar del 10% por servicio completado.',
+          'Retirado. Shotra no usa paquete gratuito: el acceso base (toda la app, comisión estándar por servicio completado) se da al registrarse, sin contrato. Se conserva por los contratos existentes.',
         price: 0,
         isBillable: false,
-        showInLanding: true,
+        showInLanding: false,
         displayOrder: 1,
         isHighlighted: false,
-        ctaLabel: 'Comenzar gratis',
-        ctaType: 'register',
       });
       freePkg.targetApplication = 'Shotra';
       await packageRepo.save(freePkg);
       console.log('✅ Paquete SHOTRA FREE creado:', freePkg.id);
     } else {
-      // Ya existe: sincronizar textos comerciales del nuevo enfoque.
+      // Ya existe: se retira (fuera de la landing y sin botón de registro).
       freePkg.description =
-        'Marketplace completo y sin límites. Publica solicitudes y envía propuestas ilimitadas. Comisión estándar del 10% por servicio completado.';
+        'Retirado. Shotra no usa paquete gratuito: el acceso base (toda la app, comisión estándar por servicio completado) se da al registrarse, sin contrato. Se conserva por los contratos existentes.';
       freePkg.price = 0;
       freePkg.isBillable = false;
+      freePkg.showInLanding = false;
+      freePkg.ctaLabel = null as any;
+      freePkg.ctaType = null as any;
       await packageRepo.save(freePkg);
-      console.log('⚠️ Paquete SHOTRA FREE ya existe, textos sincronizados:', freePkg.id);
+      console.log('⚠️ Paquete SHOTRA FREE retirado (solo contratos existentes):', freePkg.id);
     }
 
     // Variables del plan FREE
@@ -133,7 +138,7 @@ export default class ShotraPackagesSeed {
         code,
         displayName: 'SHOTRA PRO',
         description:
-          'Más visibilidad, más confianza y menor comisión. Perfil destacado, matching prioritario, insignia de verificado, analytics de rendimiento y portafolio ampliado. Comisión reducida del 5% (la mitad): el ahorro paga la mensualidad desde ~$500.000/mes facturados.',
+          'Beneficios que suman al acceso base (que ya incluye toda la app). Más visibilidad, más confianza y menor comisión. Perfil destacado, matching prioritario, insignia de verificado, analytics de rendimiento y portafolio ampliado. Comisión reducida del 5% (la mitad): el ahorro paga la mensualidad desde ~$500.000/mes facturados.',
         price: 25000,
         isBillable: true,
         showInLanding: true,
@@ -148,7 +153,7 @@ export default class ShotraPackagesSeed {
     } else {
       // Ya existe: sincronizar textos comerciales del nuevo enfoque.
       proPkg.description =
-        'Más visibilidad, más confianza y menor comisión. Perfil destacado, matching prioritario, insignia de verificado, analytics de rendimiento y portafolio ampliado. Comisión reducida del 5% (la mitad): el ahorro paga la mensualidad desde ~$500.000/mes facturados.';
+        'Beneficios que suman al acceso base (que ya incluye toda la app). Más visibilidad, más confianza y menor comisión. Perfil destacado, matching prioritario, insignia de verificado, analytics de rendimiento y portafolio ampliado. Comisión reducida del 5% (la mitad): el ahorro paga la mensualidad desde ~$500.000/mes facturados.';
       proPkg.price = 25000;
       proPkg.isBillable = true;
       proPkg.isHighlighted = true;

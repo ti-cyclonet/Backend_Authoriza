@@ -772,6 +772,48 @@ export class NotificationsService {
       this.logger.log('SHOTRA_VERIFICATION template seeded');
     }
 
+    // MAGENTA verification template (trato de usted; azul de marca solo decorativo)
+    const magentaVerificationTpl = await this.templateRepo.findOne({ where: { code: 'MAGENTA_VERIFICATION' } });
+    if (!magentaVerificationTpl) {
+      await this.templateRepo.save(
+        this.templateRepo.create({
+          code: 'MAGENTA_VERIFICATION',
+          subject: 'Confirme su correo - Magenta',
+          htmlBody: `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#F4F8FC;font-family:'Nunito Sans','Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:24px auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(29,116,174,0.12);border-top:6px solid #2E90DB;">
+    <tr>
+      <td style="padding:36px 32px 8px;text-align:center;">
+        <h1 style="color:#1F2A37;margin:0 0 4px;font-size:26px;font-weight:700;">Magenta</h1>
+        <p style="color:#6B7280;margin:0;font-size:13px;">Maintenance General Tasks</p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:28px 36px 32px;">
+        <p style="color:#374151;line-height:1.7;margin:0 0 12px;font-size:16px;">Hola <strong>{{customerName}}</strong>,</p>
+        <p style="color:#374151;line-height:1.7;margin:0 0 28px;font-size:16px;">Gracias por registrarse en <strong>Magenta</strong>. Para activar su cuenta y empezar a organizar sus trabajos, confirme su correo:</p>
+        <div style="text-align:center;margin:32px 0;">
+          <a href="{{verificationUrl}}" style="display:inline-block;background:#1D74AE;color:#ffffff;text-decoration:none;padding:15px 52px;border-radius:50px;font-size:16px;font-weight:700;">Verificar mi correo</a>
+        </div>
+        <p style="color:#6B7280;font-size:13px;text-align:center;margin:24px 0 8px;">Este enlace es válido por <strong>24 horas</strong>.</p>
+        <p style="color:#9CA3AF;font-size:12px;text-align:center;margin:0;">Si usted no creó esta cuenta, puede ignorar este mensaje.</p>
+      </td>
+    </tr>
+    <tr>
+      <td style="background:#F4F8FC;padding:18px 32px;">
+        <p style="color:#6B7280;margin:0;font-size:11px;text-align:center;">&copy; {{year}} CycloNet S.A.S. — Magenta</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
+        }),
+      );
+      this.logger.log('MAGENTA_VERIFICATION template seeded');
+    }
+
     // Código de confirmación de correo para clientes del MarketPlace de InOut
     const marketplaceClientTpl = await this.templateRepo.findOne({ where: { code: 'MARKETPLACE_CLIENT_VERIFICATION' } });
     if (!marketplaceClientTpl) {
