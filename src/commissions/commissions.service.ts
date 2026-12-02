@@ -181,7 +181,7 @@ export class CommissionsService {
    * Vista previa: cuánto cobra cada app por un trabajo de ese valor, y la
    * suma Shotra + Magenta (el doble cobro de un trabajo conseguido por Shotra).
    */
-  async simulate(amount: number, plan = 'FREE', period?: string) {
+  async simulate(amount: number, plan = 'BASE', period?: string) {
     const value = Number(amount);
     if (!(value > 0)) throw new BadRequestException('Escriba un valor mayor que cero.');
     const p = period || this.currentPeriod();
@@ -191,7 +191,8 @@ export class CommissionsService {
 
     const items = COMMISSION_CATALOG.map((entry) => {
       const scheme = activeFor(all.filter((s) => s.application === entry.application && s.concept === entry.concept), p);
-      const planKey = (entry.plans as readonly string[]).includes(plan.toUpperCase()) ? plan.toUpperCase() : 'DEFAULT';
+      // El plan pedido si la app lo tiene; si no, el primero de la app (BASE o DEFAULT).
+      const planKey = (entry.plans as readonly string[]).includes(plan.toUpperCase()) ? plan.toUpperCase() : entry.plans[0];
       const calc = scheme ? commissionFor(this.toDto(scheme, current).tiers, planKey, value) : null;
       return {
         application: entry.application,

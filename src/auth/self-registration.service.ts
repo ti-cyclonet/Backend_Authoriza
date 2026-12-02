@@ -31,6 +31,7 @@ import { LogsService } from '../logs/logs.service';
 import { LogAction } from '../logs/entities/log.entity';
 import { SelfRegisterDto, VerifyRegistrationDto } from './dto/self-register.dto';
 import { ConsentsService, ConsentInput, RequestMeta } from '../consents/consents.service';
+import { AppRegistrationInput, BASE_APPS, BaseApp } from './base-apps';
 
 
 /** Firma del cliente tomada de la aceptación de Términos + Habeas Data al contratar. */
@@ -1768,36 +1769,49 @@ export class SelfRegistrationService {
   }
 
   /**
-   * Registra un usuario de SHOTRA en Authoriza con verificación por email.
-   * Un solo usuario (persona natural). Idempotente por email: si ya existe (por
-   * otra aplicación del ecosistema) NO lo recrea; devuelve alreadyExists para que
-   * el contrato de Shotra se cree al verificar.
+   * Registra un usuario de una app de acceso base (Shotra, Magenta) con
+   * verificación por email. Un solo usuario (persona natural). Idempotente por
+   * email: si ya existe (por otra aplicación del ecosistema) NO lo recrea y el
+   * acceso a la app se habilita con su contraseña (o al verificar).
    */
-  async registerShotraUser(data: {
-    email: string;
-    password: string;
-    firstName: string;
-    secondName?: string;
-    firstSurname: string;
-    secondSurname?: string;
-    documentType?: string;
-    documentNumber?: string;
-    phone: string;
-    birthdate?: string;
-    gender?: string;
-    civilStatus?: string;
-  } & ConsentInput, meta: RequestMeta = {}) {
+  registerShotraUser(data: AppRegistrationInput & ConsentInput, meta: RequestMeta = {}) {
+    return this.registerBaseAppUser('Shotra', data, meta);
+  }
+
+  registerMagentaUser(data: AppRegistrationInput & ConsentInput, meta: RequestMeta = {}) {
+    return this.registerBaseAppUser('Magenta', data, meta);
+  }
+
+  verifyShotraUser(email: string, code: string) {
+    return this.verifyBaseAppUser('Shotra', email, code);
+  }
+
+  verifyMagentaUser(email: string, code: string) {
+    return this.verifyBaseAppUser('Magenta', email, code);
+  }
+
+  activateShotraForExistingUser(data: { email: string; password: string } & ConsentInput, meta: RequestMeta = {}) {
+    return this.activateBaseAppForExistingUser('Shotra', data, meta);
+  }
+
+  activateMagentaForExistingUser(data: { email: string; password: string } & ConsentInput, meta: RequestMeta = {}) {
+    return this.activateBaseAppForExistingUser('Magenta', data, meta);
+  }
+
+  private async registerBaseAppUser(app: BaseApp, data: AppRegistrationInput & ConsentInput, meta: RequestMeta) {
+    const cfg = BASE_APPS[app];
+    const t = cfg.text;
     if (!data.email || !data.password || !data.firstName || !data.firstSurname || !data.phone) {
-      throw new BadRequestException('Nombre, apellido, teléfono, email y contraseña son obligatorios.');
+      throw new BadRequestException(t.required);
     }
-    // Términos de Shotra + autorización de datos de CycloNet: obligatorios
+    // Términos de la app + autorización de datos de CycloNet: obligatorios
     this.consentsService.assertAccepted(data);
     // Solo mayores de edad (la autorización de un menor requiere a su representante)
     if (data.birthdate && this.ageFrom(data.birthdate) < 18) {
-      throw new BadRequestException('Debes ser mayor de 18 años para registrarte en SHOTRA.');
+      throw new BadRequestException(t.underage);
     }
-    const recordShotraConsents = (userId: string) => this.consentsService.record({
-      userId, email: data.email, tenantId: null, application: 'Shotra', source: 'SHOTRA_REGISTER', consents: data, meta,
+    const recordConsents = (userId: string) => this.consentsService.record({
+      userId, email: data.email, tenantId: null, application: app, source: cfg.registerSource, consents: data, meta,
     });
 
     const existing = await this.userRepository.findOne({
@@ -1806,17 +1820,12 @@ export class SelfRegistrationService {
     });
 
     // Usuario ya existe (posiblemente por otra app). No lo recreamos.
-    // Si aún no está verificado, reenviamos código; el contrato de Shotra se
-    // creará al verificar (verifyShotraUser).
     if (existing) {
-      // Solo el dueño de la cuenta puede activarle Shotra (y aceptar los términos
-      // en su nombre): antes bastaba conocer el correo.
+      // Solo el dueño de la cuenta puede activarle la app (y aceptar los
+      // términos en su nombre): antes bastaba conocer el correo.
       const passwordOk = !!existing.strPassword && (await bcrypt.compare(data.password, existing.strPassword));
       if (!passwordOk) {
-        throw new ConflictException({
-          code: 'ACCOUNT_EXISTS',
-          message: 'Ya existe una cuenta CycloNet con este correo. Inicia sesión en Shotra con esa contraseña para activar tu acceso.',
-        });
+        throw new ConflictException({ code: 'ACCOUNT_EXISTS', message: t.accountExists });
       }
       if (!existing.isVerified) {
         const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
@@ -1825,25 +1834,24 @@ export class SelfRegistrationService {
         existing.verificationCode = verificationCode;
         existing.verificationExpires = verificationExpires;
         await this.userRepository.save(existing);
-        await recordShotraConsents(existing.id);
-        await this.sendShotraVerificationEmail(data.email, data.firstName, verificationCode);
+        await recordConsents(existing.id);
+        await this.sendBaseAppVerificationEmail(app, data.email, data.firstName, verificationCode);
         return {
           success: true,
-          message: 'Ya tienes una cuenta pendiente de verificar. Te reenviamos el correo.',
+          message: t.pendingResent,
           verificationRequired: true,
           alreadyExists: true,
           userId: existing.id,
         };
       }
-      // Ya verificado: el usuario existe y está activo en el ecosistema.
-      // Creamos directamente el contrato de Shotra (idempotente) sin re-verificar.
-      this.assertAccountActive(existing);
-      await this.assertShotraNotBlocked(existing.id);
-      await recordShotraConsents(existing.id);
-      await this.ensureShotraContractAndRoles(existing.id);
+      // Ya verificado: se habilita el acceso directamente (idempotente).
+      this.assertAccountActive(existing, app);
+      await this.assertBaseAppNotBlocked(app, existing.id);
+      await recordConsents(existing.id);
+      await this.ensureBaseAppAccess(app, existing.id);
       return {
         success: true,
-        message: 'Tu cuenta ya está verificada. Se habilitó el acceso a Shotra.',
+        message: t.enabledExisting,
         verificationRequired: false,
         alreadyExists: true,
         userId: existing.id,
@@ -1860,9 +1868,7 @@ export class SelfRegistrationService {
         relations: ['user'],
       });
       if (existingDoc) {
-        throw new ConflictException(
-          `El documento ${data.documentType || 'CC'} ${data.documentNumber} ya está registrado.`,
-        );
+        throw new ConflictException(t.documentTaken(data.documentType || 'CC', data.documentNumber));
       }
     }
 
@@ -1916,12 +1922,12 @@ export class SelfRegistrationService {
       return savedUser;
     });
 
-    await recordShotraConsents(result.id);
-    await this.sendShotraVerificationEmail(data.email, data.firstName, verificationCode);
+    await recordConsents(result.id);
+    await this.sendBaseAppVerificationEmail(app, data.email, data.firstName, verificationCode);
 
     return {
       success: true,
-      message: 'Registro exitoso. Revisa tu correo para verificar tu cuenta.',
+      message: t.registered,
       verificationRequired: true,
       userId: result.id,
     };
@@ -1938,36 +1944,35 @@ export class SelfRegistrationService {
     return age;
   }
 
-  /** Envía el correo de verificación con branding Shotra. */
-  private async sendShotraVerificationEmail(email: string, firstName: string, verificationCode: string) {
+  /** Envía el correo de verificación con la marca de la app. */
+  private async sendBaseAppVerificationEmail(app: BaseApp, email: string, firstName: string, verificationCode: string) {
+    const cfg = BASE_APPS[app];
     try {
       const apiBaseUrl = process.env.VERIFICATION_BASE_URL || process.env.BACKEND_URL || 'http://localhost:3000/api';
-      const verificationUrl = `${apiBaseUrl}/auth/verify-shotra?email=${encodeURIComponent(email)}&code=${verificationCode}`;
+      const verificationUrl = `${apiBaseUrl}/auth/${cfg.verifyPath}?email=${encodeURIComponent(email)}&code=${verificationCode}`;
       const year = new Date().getFullYear().toString();
-      await this.notificationsService.sendByTemplate('SHOTRA_VERIFICATION', email, {
+      await this.notificationsService.sendByTemplate(cfg.verificationTemplate, email, {
         customerName: firstName,
         verificationUrl,
         year,
       });
     } catch (err) {
-      this.logger.warn(`Failed to send Shotra verification email: ${(err as Error).message}`);
+      this.logger.warn(`Failed to send ${app} verification email: ${(err as Error).message}`);
     }
   }
 
-  /**
-   * Verifica el email de un usuario de Shotra. Lo activa y crea el contrato
-   * SHOTRA FREE + roles (userShotra + adminInvoices) sin tocar otras apps.
-   */
-  async verifyShotraUser(email: string, code: string) {
+  /** Verifica el email del usuario: lo activa y le da el acceso base a la app. */
+  private async verifyBaseAppUser(app: BaseApp, email: string, code: string) {
+    const t = BASE_APPS[app].text;
     const user = await this.userRepository.findOne({ where: { strUserName: email } });
-    if (!user) throw new NotFoundException('Usuario no encontrado');
+    if (!user) throw new NotFoundException(t.userNotFound);
 
     if (!user.isVerified) {
       if (user.verificationCode !== code) {
-        throw new BadRequestException('Código de verificación inválido.');
+        throw new BadRequestException(t.badCode);
       }
       if (user.verificationExpires && new Date() > user.verificationExpires) {
-        throw new BadRequestException('El código ha expirado. Solicita uno nuevo.');
+        throw new BadRequestException(t.expiredCode);
       }
       user.isVerified = true;
       user.verificationCode = null;
@@ -1976,25 +1981,28 @@ export class SelfRegistrationService {
       await this.userRepository.save(user);
     }
 
-    // Crear (idempotente) el contrato de Shotra y asignar roles.
-    const result = await this.ensureShotraContractAndRoles(user.id);
+    const result = await this.ensureBaseAppAccess(app, user.id);
     if (result === 'blocked') {
-      return { success: true, message: 'Cuenta verificada, pero tu acceso a Shotra está suspendido. Escríbenos para revisarlo.' };
+      return { success: true, message: t.verifiedButBlocked };
     }
-
-    return { success: true, message: '¡Cuenta verificada! Ya puedes acceder a Shotra.' };
+    return { success: true, message: t.verified };
   }
 
   /**
-   * Activa Shotra en una cuenta CycloNet que ya existe (la persona usa otra app
-   * del ecosistema y nunca entró a Shotra). La app lo ofrece cuando el login
-   * responde "sin plan de Shotra": se vuelven a validar correo y contraseña, se
-   * registran los términos de Shotra + la autorización de datos y se crea el
-   * contrato SHOTRA FREE. No reactiva un acceso que un administrador suspendió.
+   * Activa la app en una cuenta CycloNet que ya existe (la persona usa otra
+   * app del ecosistema). La app lo ofrece cuando el login responde "sin
+   * acceso": se vuelven a validar correo y contraseña y se registran los
+   * términos + la autorización de datos. No reactiva un acceso suspendido.
    */
-  async activateShotraForExistingUser(data: { email: string; password: string } & ConsentInput, meta: RequestMeta = {}) {
+  private async activateBaseAppForExistingUser(
+    app: BaseApp,
+    data: { email: string; password: string } & ConsentInput,
+    meta: RequestMeta,
+  ) {
+    const cfg = BASE_APPS[app];
+    const t = cfg.text;
     if (!data?.email || !data?.password) {
-      throw new BadRequestException('Correo y contraseña son obligatorios.');
+      throw new BadRequestException(t.credentialsRequired);
     }
     this.consentsService.assertAccepted(data);
 
@@ -2002,148 +2010,101 @@ export class SelfRegistrationService {
     // Mismo mensaje para correo inexistente y contraseña errada (no revela cuentas)
     const passwordOk = !!user?.strPassword && (await bcrypt.compare(data.password, user.strPassword));
     if (!user || !passwordOk) {
-      throw new UnauthorizedException('Correo o contraseña incorrectos.');
+      throw new UnauthorizedException(t.badCredentials);
     }
     if (!user.isVerified) {
-      throw new BadRequestException('Primero verifica tu correo: te enviamos un código cuando creaste tu cuenta.');
+      throw new BadRequestException(t.verifyFirst);
     }
-    this.assertAccountActive(user);
-    await this.assertShotraNotBlocked(user.id);
+    this.assertAccountActive(user, app);
+    await this.assertBaseAppNotBlocked(app, user.id);
 
     await this.consentsService.record({
-      userId: user.id, email: data.email, tenantId: null, application: 'Shotra', source: 'SHOTRA_ACTIVATE', consents: data, meta,
+      userId: user.id, email: data.email, tenantId: null, application: app, source: cfg.activateSource, consents: data, meta,
     });
-    const result = await this.ensureShotraContractAndRoles(user.id);
-    if (result === 'unavailable') {
-      throw new ServiceUnavailableException('No pudimos activar Shotra en este momento. Intenta más tarde.');
-    }
-    return { success: true, message: 'Se activó Shotra en tu cuenta CycloNet.' };
+    await this.ensureBaseAppAccess(app, user.id);
+    return { success: true, message: t.activated };
   }
 
-  /** Cuenta CycloNet desactivada o eliminada: no se le activa Shotra (ni se reactiva). */
-  private assertAccountActive(user: User): void {
+  /** Cuenta CycloNet desactivada o eliminada: no se le activa la app (ni se reactiva). */
+  private assertAccountActive(user: User, app: BaseApp = 'Shotra'): void {
     const status = String(user.strStatus || '').toUpperCase();
     if (status === 'INACTIVE' || status === 'DELETED') {
-      throw new ForbiddenException('Tu cuenta CycloNet no está activa. Escríbenos para revisarla.');
+      throw new ForbiddenException(BASE_APPS[app].text.accountInactive);
+    }
+  }
+
+  /** Un administrador suspendió el acceso a la app: no se reactiva desde el registro ni la activación. */
+  private async assertBaseAppNotBlocked(app: BaseApp, userId: string): Promise<void> {
+    if ((await this.baseAppAccessState(app, userId)) === 'blocked') {
+      throw new ForbiddenException(BASE_APPS[app].text.blocked);
     }
   }
 
   /**
-   * Un administrador suspendió o canceló el acceso a Shotra (contrato de un
-   * paquete de Shotra que no está ACTIVE, o su rol desactivado): no se reactiva
-   * desde el registro ni desde la activación.
+   * Estado del acceso base de un usuario a la app:
+   * - 'active': tiene el rol base sin contrato (o, en cuentas antiguas de
+   *   Shotra, el rol con su contrato SHOTRA FREE activo).
+   * - 'blocked': un administrador desactivó el rol base, o el contrato
+   *   SHOTRA FREE antiguo quedó suspendido o cancelado.
+   * - 'none': nunca tuvo acceso.
+   * Un paquete de beneficios (p. ej. SHOTRA PRO) cancelado NO bloquea: el
+   * usuario vuelve al acceso base.
    */
-  private async assertShotraNotBlocked(userId: string): Promise<void> {
-    if ((await this.shotraAccessState(userId)) === 'blocked') {
-      throw new ForbiddenException('Tu acceso a Shotra está suspendido. Escríbenos para revisarlo.');
-    }
-  }
+  private async baseAppAccessState(app: BaseApp, userId: string): Promise<'none' | 'active' | 'blocked'> {
+    const cfg = BASE_APPS[app];
+    const roles: { status: string; contractId: string | null; contractStatus: string | null; packageName: string | null }[] =
+      await this.dataSource.query(
+        `SELECT ur.status, ur."contractId", c.status AS "contractStatus", p.name AS "packageName"
+           FROM user_roles ur
+           JOIN rol r ON r.id = ur."roleId"
+           LEFT JOIN contract c ON c.id = ur."contractId"
+           LEFT JOIN package p ON p.id = c."packageId"
+          WHERE ur."userId" = $1 AND r."strName" = $2`,
+        [userId, cfg.baseRole],
+      );
+    const base = roles.filter((r) => !r.contractId || (!!cfg.legacyFreePackage && r.packageName === cfg.legacyFreePackage));
+    const usable = (r: (typeof base)[number]) =>
+      r.status === 'ACTIVE' && (!r.contractId || r.contractStatus === ContractStatus.ACTIVE);
+    if (base.some(usable)) return 'active';
+    if (base.length) return 'blocked';
 
-  private async shotraAccessState(userId: string): Promise<'none' | 'active' | 'blocked'> {
-    const contracts: { id: string; status: string }[] = await this.dataSource.query(
-      `SELECT c.id, c.status FROM contract c JOIN package p ON p.id = c."packageId"
-        WHERE c."userId" = $1 AND p."targetApplication" = 'Shotra' AND c."deletedAt" IS NULL`,
-      [userId],
-    );
-    if (!contracts.length) return 'none';
-    if (!contracts.some((c) => c.status === ContractStatus.ACTIVE)) return 'blocked';
-    const roles: { status: string }[] = await this.dataSource.query(
-      `SELECT ur.status FROM user_roles ur WHERE ur."contractId"::text = ANY($1::text[])`,
-      [contracts.map((c) => c.id)],
-    );
-    return roles.length && !roles.some((r) => r.status === 'ACTIVE') ? 'blocked' : 'active';
+    if (cfg.legacyFreePackage) {
+      const legacy: { status: string }[] = await this.dataSource.query(
+        `SELECT c.status FROM contract c JOIN package p ON p.id = c."packageId"
+          WHERE c."userId" = $1 AND p.name = $2 AND c."deletedAt" IS NULL`,
+        [userId, cfg.legacyFreePackage],
+      );
+      if (legacy.length && !legacy.some((c) => c.status === ContractStatus.ACTIVE)) return 'blocked';
+    }
+    return 'none';
   }
 
   /**
-   * Crea el contrato SHOTRA FREE (si el usuario aún no tiene uno) y asigna los
-   * roles userShotra (desde configuration_package) + adminInvoices (FactoNet).
+   * Acceso base a la app, SIN paquete ni contrato: el rol base de la app
+   * (userShotra, tecnicoMagenta) + adminInvoices (FactoNet, para pagar las
+   * facturas de comisión), los dos con contractId null. La comisión se
+   * acumula desde el primer trabajo; los paquetes solo suman beneficios.
    * NO toca contratos ni roles de otras aplicaciones. Idempotente.
    */
-  private async ensureShotraContractAndRoles(userId: string): Promise<'ok' | 'blocked' | 'unavailable'> {
-    const freePkg = await this.packageRepository.findOne({
-      where: { name: 'SHOTRA FREE' },
-      relations: ['usageLimitVariables'],
-    });
-    if (!freePkg) {
-      this.logger.warn('Paquete SHOTRA FREE no encontrado; no se puede crear el contrato de Shotra.');
-      return 'unavailable';
-    }
-    // Acceso suspendido o cancelado por un administrador: no se toca
-    if ((await this.shotraAccessState(userId)) === 'blocked') return 'blocked';
+  private async ensureBaseAppAccess(app: BaseApp, userId: string): Promise<'ok' | 'blocked'> {
+    const cfg = BASE_APPS[app];
+    if ((await this.baseAppAccessState(app, userId)) === 'blocked') return 'blocked';
 
     await this.dataSource.transaction(async (manager) => {
-      // ¿Ya tiene un contrato para un paquete de Shotra? (evitar duplicados)
-      const existingShotraContract = await manager
-        .createQueryBuilder(Contract, 'c')
-        .innerJoin('c.package', 'p')
-        .where('c."userId" = :userId', { userId })
-        .andWhere('p."targetApplication" = :app', { app: 'Shotra' })
-        .getOne();
-
-      let contractId: string;
-
-      if (existingShotraContract) {
-        // Ya activo (los bloqueados se descartaron arriba): no se reactiva nada
-        contractId = existingShotraContract.id;
-      } else {
-        const contractCode = await this.entityCodeService.generateCode('Contract');
-        const userForPrefix = await manager.findOne(User, {
-          where: { id: userId },
-          relations: ['basicData', 'basicData.naturalPersonData'],
-        });
-        const nameForPrefix =
-          userForPrefix?.basicData?.naturalPersonData?.firstName ||
-          userForPrefix?.strUserName?.split('@')[0] ||
-          'SHOTRA';
-        const codePrefix = await this.generateUniqueCodePrefix(nameForPrefix, manager);
-
-        const contract = manager.create(Contract, {
-          code: contractCode,
-          user: { id: userId } as any,
-          package: { id: freePkg.id } as any,
-          value: 0,
-          mode: PaymentMode.MONTHLY,
-          payday: 1,
-          startDate: new Date(),
-          // SHOTRA FREE es no facturable -> se activa directamente
-          status: ContractStatus.ACTIVE,
-          issuedAt: new Date(),
-          codePrefix,
-          businessSector: 'personal',
-        });
-        const savedContract = await manager.save(contract);
-        contractId = savedContract.id;
-      }
-
-      // Asignar roles del paquete (userShotra) desde configuration_package
-      const packageConfigs = await manager.query(
-        `SELECT cp."rolId" FROM configuration_package cp WHERE cp."packageId" = $1`,
-        [freePkg.id],
-      );
-      for (const config of packageConfigs) {
-        const existingRole = await manager.query(
-          `SELECT id FROM user_roles WHERE "userId" = $1 AND "roleId" = $2 AND "contractId" = $3`,
-          [userId, config.rolId, contractId],
-        );
-        if (!existingRole || existingRole.length === 0) {
-          await manager.query(
-            `INSERT INTO user_roles (id, "userId", "roleId", "contractId", status) VALUES (gen_random_uuid(), $1, $2, $3, 'ACTIVE')`,
-            [userId, config.rolId, contractId],
-          );
+      for (const roleName of [cfg.baseRole, 'adminInvoices']) {
+        const role = await manager.findOne(Rol, { where: { strName: roleName } });
+        if (!role) {
+          this.logger.warn(`Rol ${roleName} no encontrado; no se pudo asignar a ${userId} (${app}).`);
+          continue;
         }
-      }
-
-      // Asignar adminInvoices (FactoNet) para autogestión de facturas
-      const adminInvoicesRole = await manager.findOne(Rol, { where: { strName: 'adminInvoices' } });
-      if (adminInvoicesRole) {
-        const existingFactonet = await manager.query(
-          `SELECT id FROM user_roles WHERE "userId" = $1 AND "roleId" = $2 AND "contractId" = $3`,
-          [userId, adminInvoicesRole.id, contractId],
+        const existing = await manager.query(
+          `SELECT id FROM user_roles WHERE "userId" = $1 AND "roleId" = $2 AND "contractId" IS NULL`,
+          [userId, role.id],
         );
-        if (!existingFactonet || existingFactonet.length === 0) {
+        if (!existing || existing.length === 0) {
           await manager.query(
-            `INSERT INTO user_roles (id, "userId", "roleId", "contractId", status) VALUES (gen_random_uuid(), $1, $2, $3, 'ACTIVE')`,
-            [userId, adminInvoicesRole.id, contractId],
+            `INSERT INTO user_roles (id, "userId", "roleId", "contractId", status) VALUES (gen_random_uuid(), $1, $2, NULL, 'ACTIVE')`,
+            [userId, role.id],
           );
         }
       }
@@ -2156,7 +2117,7 @@ export class SelfRegistrationService {
       );
     });
 
-    this.logger.log(`Contrato SHOTRA FREE + roles asignados a usuario ${userId}`);
+    this.logger.log(`Acceso base a ${app} (${cfg.baseRole} sin contrato) asignado a usuario ${userId}`);
     return 'ok';
   }
 
