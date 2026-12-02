@@ -21,6 +21,7 @@ import FactonetPackagesSeed from './seeds/factonet-packages.seed';
 import ShotraPackagesSeed from './seeds/shotra-packages.seed';
 import { seedCustomerParameters } from './seeds/customer-parameters.seed';
 import InoutParametersSeed from './seeds/inout-parameters.seed';
+import CommissionSchemesSeed from './seeds/commission-schemes.seed';
 import { NotificationsService } from './notifications/notifications.service';
 
 async function bootstrap() {
@@ -111,6 +112,9 @@ async function bootstrap() {
 
   const factonetPackagesSeed = new FactonetPackagesSeed();
   await factonetPackagesSeed.run(dataSource);
+
+  // Esquemas de comisión iniciales (después de los paquetes: enlaza SHOTRA COMISIONES)
+  await new CommissionSchemesSeed().run(dataSource);
 
   // Seed de plantillas de email
   const notificationsService = app.get(NotificationsService);
