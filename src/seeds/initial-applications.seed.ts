@@ -589,6 +589,72 @@ export default class InitialApplicationsSeed {
           },
         ],
       },
+      // Magenta (Maintenance General Tasks): gestión de mantenimiento para técnicos.
+      // MVP para el técnico independiente (tecnicoMagenta). Las rutas del menú
+      // son las que implementa Frontend_Magenta. Logo: por defecto hasta subirlo.
+      {
+        strName: 'Magenta',
+        strDescription: 'Maintenance General Tasks - Gestión de mantenimiento para técnicos',
+        strSlug: 'magenta app',
+        strTags: ['maintenance', 'technicians', 'work orders', 'equipment', 'mantenimiento'],
+        roles: [
+          {
+            strName: 'tecnicoMagenta',
+            strDescription1: 'Técnico',
+            strDescription2: 'Técnico independiente: agenda, órdenes de trabajo, clientes y equipos',
+            menuOptions: [
+              {
+                strName: 'homeMagenta',
+                strDescription: 'Inicio',
+                strUrl: '/home',
+                strIcon: 'house',
+                strType: 'main_menu',
+                ingOrder: 0,
+              },
+              {
+                strName: 'agendaMagenta',
+                strDescription: 'Agenda',
+                strUrl: '/agenda',
+                strIcon: 'calendar-week',
+                strType: 'main_menu',
+                ingOrder: 1,
+              },
+              {
+                strName: 'workOrdersMagenta',
+                strDescription: 'Órdenes de trabajo',
+                strUrl: '/ordenes',
+                strIcon: 'clipboard-check',
+                strType: 'main_menu',
+                ingOrder: 2,
+              },
+              {
+                strName: 'clientsMagenta',
+                strDescription: 'Clientes',
+                strUrl: '/clientes',
+                strIcon: 'people',
+                strType: 'main_menu',
+                ingOrder: 3,
+              },
+              {
+                strName: 'equipmentMagenta',
+                strDescription: 'Equipos',
+                strUrl: '/equipos',
+                strIcon: 'tools',
+                strType: 'main_menu',
+                ingOrder: 4,
+              },
+              {
+                strName: 'accountMagenta',
+                strDescription: 'Mi cuenta',
+                strUrl: '/cuenta',
+                strIcon: 'person',
+                strType: 'main_menu',
+                ingOrder: 5,
+              },
+            ],
+          },
+        ],
+      },
     ];
 
     for (const appData of applications) {
