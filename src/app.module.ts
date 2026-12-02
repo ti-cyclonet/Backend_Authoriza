@@ -7,6 +7,7 @@ import { UsersModule } from './users/users.module';
 import { QuoterModule } from './quoter/quoter.module';
 import { TestimonialsModule } from './testimonials/testimonials.module';
 import { PartnersModule } from './partners/partners.module';
+import { CommissionsModule } from './commissions/commissions.module';
 import { AuthModule } from './auth/auth.module';
 import { RolesModule } from './roles/roles.module';
 import { UserRolesModule } from './user-roles/user-roles.module';
@@ -64,6 +65,7 @@ import { UsageLimitVariablesModule } from './usage-limit-variables/usage-limit-v
     QuoterModule,
     TestimonialsModule,
     PartnersModule,
+    CommissionsModule,
     RolesModule,
     UserRolesModule,
     UserDependenciesModule,
