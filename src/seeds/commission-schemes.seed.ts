@@ -55,7 +55,22 @@ export default class CommissionSchemesSeed {
 
     for (const d of DEFAULTS) {
       const count = await schemes.count({ where: { application: d.application, concept: d.concept } });
-      if (count > 0) continue;
+      if (count > 0) {
+        // Esquemas creados antes de que existiera el paquete (p. ej. MAGENTA
+        // COMISIONES): se enlazan al paquete. Lo que ya tiene paquete no se toca.
+        if (d.packageName) {
+          const linked = await dataSource.query(
+            `UPDATE commission_schemes s SET "packageId" = p.id
+               FROM package p
+              WHERE p.name = $1 AND s.application = $2 AND s.concept = $3 AND s."packageId" IS NULL
+              RETURNING s.id`,
+            [d.packageName, d.application, d.concept],
+          );
+          const n = Array.isArray(linked?.[0]) ? linked[0].length : linked?.length ?? 0;
+          if (n) console.log(`✅ ${n} esquema(s) de ${d.application} enlazados al paquete ${d.packageName}`);
+        }
+        continue;
+      }
       const pkg = d.packageName ? await packages.findOne({ where: { name: d.packageName } }) : null;
       await schemes.save(
         schemes.create({
