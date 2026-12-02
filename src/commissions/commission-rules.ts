@@ -5,8 +5,9 @@
 
 /** Qué comisiones existen en el ecosistema: app → concepto. */
 export const COMMISSION_CATALOG = [
-  { application: 'SHOTRA', concept: 'INTERMEDIACION', label: 'Shotra · Intermediación', plans: ['FREE', 'PRO'] },
-  { application: 'MAGENTA', concept: 'USO_HERRAMIENTA', label: 'Magenta · Uso de la herramienta', plans: ['DEFAULT'] },
+  // BASE = acceso base, sin paquete (no hay paquete gratuito); PRO = paquete de beneficios.
+  { application: 'SHOTRA', concept: 'INTERMEDIACION', label: 'Shotra · Intermediación', plans: ['BASE', 'PRO'] },
+  { application: 'MAGENTA', concept: 'USO_HERRAMIENTA', label: 'Magenta · Uso de la herramienta', plans: ['BASE'] },
   { application: 'INOUT', concept: 'PASARELA', label: 'InOut · Pasarela de pagos', plans: ['DEFAULT'] },
 ] as const;
 

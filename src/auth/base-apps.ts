@@ -1,0 +1,113 @@
+/**
+ * Apps de acceso base del ecosistema: al registrarse, el usuario recibe el rol
+ * de la app SIN paquete ni contrato y usa la app completa; paga comisión desde
+ * el primer trabajo. Los paquetes (p. ej. SHOTRA PRO) solo suman beneficios.
+ *
+ * Shotra le habla al usuario de tú; Magenta, siempre de usted (ver su guía de marca).
+ */
+export type BaseApp = 'Shotra' | 'Magenta';
+
+export interface AppRegistrationInput {
+  email: string;
+  password: string;
+  firstName: string;
+  secondName?: string;
+  firstSurname: string;
+  secondSurname?: string;
+  documentType?: string;
+  documentNumber?: string;
+  phone: string;
+  birthdate?: string;
+  gender?: string;
+  civilStatus?: string;
+}
+
+interface BaseAppConfig {
+  /** Rol que da el acceso base (contractId null). */
+  baseRole: string;
+  /** Paquete gratuito antiguo cuyo contrato también cuenta como acceso base (solo Shotra). */
+  legacyFreePackage: string | null;
+  verificationTemplate: string;
+  verifyPath: string;
+  registerSource: string;
+  activateSource: string;
+  text: {
+    required: string;
+    underage: string;
+    accountExists: string;
+    pendingResent: string;
+    enabledExisting: string;
+    documentTaken: (type: string, number: string) => string;
+    registered: string;
+    userNotFound: string;
+    badCode: string;
+    expiredCode: string;
+    verified: string;
+    verifiedButBlocked: string;
+    credentialsRequired: string;
+    badCredentials: string;
+    verifyFirst: string;
+    activated: string;
+    accountInactive: string;
+    blocked: string;
+  };
+}
+
+export const BASE_APPS: Record<BaseApp, BaseAppConfig> = {
+  Shotra: {
+    baseRole: 'userShotra',
+    legacyFreePackage: 'SHOTRA FREE',
+    verificationTemplate: 'SHOTRA_VERIFICATION',
+    verifyPath: 'verify-shotra',
+    registerSource: 'SHOTRA_REGISTER',
+    activateSource: 'SHOTRA_ACTIVATE',
+    text: {
+      required: 'Nombre, apellido, teléfono, email y contraseña son obligatorios.',
+      underage: 'Debes ser mayor de 18 años para registrarte en SHOTRA.',
+      accountExists: 'Ya existe una cuenta CycloNet con este correo. Inicia sesión en Shotra con esa contraseña para activar tu acceso.',
+      pendingResent: 'Ya tienes una cuenta pendiente de verificar. Te reenviamos el correo.',
+      enabledExisting: 'Tu cuenta ya está verificada. Se habilitó el acceso a Shotra.',
+      documentTaken: (type, number) => `El documento ${type} ${number} ya está registrado.`,
+      registered: 'Registro exitoso. Revisa tu correo para verificar tu cuenta.',
+      userNotFound: 'Usuario no encontrado',
+      badCode: 'Código de verificación inválido.',
+      expiredCode: 'El código ha expirado. Solicita uno nuevo.',
+      verified: '¡Cuenta verificada! Ya puedes acceder a Shotra.',
+      verifiedButBlocked: 'Cuenta verificada, pero tu acceso a Shotra está suspendido. Escríbenos para revisarlo.',
+      credentialsRequired: 'Correo y contraseña son obligatorios.',
+      badCredentials: 'Correo o contraseña incorrectos.',
+      verifyFirst: 'Primero verifica tu correo: te enviamos un código cuando creaste tu cuenta.',
+      activated: 'Se activó Shotra en tu cuenta CycloNet.',
+      accountInactive: 'Tu cuenta CycloNet no está activa. Escríbenos para revisarla.',
+      blocked: 'Tu acceso a Shotra está suspendido. Escríbenos para revisarlo.',
+    },
+  },
+  Magenta: {
+    baseRole: 'tecnicoMagenta',
+    legacyFreePackage: null,
+    verificationTemplate: 'MAGENTA_VERIFICATION',
+    verifyPath: 'verify-magenta',
+    registerSource: 'MAGENTA_REGISTER',
+    activateSource: 'MAGENTA_ACTIVATE',
+    text: {
+      required: 'Nombre, apellido, teléfono, correo y contraseña son obligatorios.',
+      underage: 'Debe ser mayor de 18 años para registrarse en Magenta.',
+      accountExists: 'Ya existe una cuenta CycloNet con este correo. Inicie sesión en Magenta con esa contraseña para activar su acceso.',
+      pendingResent: 'Ya tiene una cuenta pendiente de verificar. Le reenviamos el correo.',
+      enabledExisting: 'Su cuenta ya está verificada. Se habilitó el acceso a Magenta.',
+      documentTaken: (type, number) => `El documento ${type} ${number} ya está registrado.`,
+      registered: 'Registro exitoso. Revise su correo para verificar su cuenta.',
+      userNotFound: 'Usuario no encontrado.',
+      badCode: 'El código de verificación no es válido.',
+      expiredCode: 'El código venció. Solicite uno nuevo.',
+      verified: '¡Cuenta verificada! Ya puede entrar a Magenta.',
+      verifiedButBlocked: 'Cuenta verificada, pero su acceso a Magenta está suspendido. Escríbanos para revisarlo.',
+      credentialsRequired: 'El correo y la contraseña son obligatorios.',
+      badCredentials: 'Correo o contraseña incorrectos.',
+      verifyFirst: 'Primero verifique su correo: le enviamos un código cuando creó su cuenta.',
+      activated: 'Se activó Magenta en su cuenta CycloNet.',
+      accountInactive: 'Su cuenta CycloNet no está activa. Escríbanos para revisarla.',
+      blocked: 'Su acceso a Magenta está suspendido. Escríbanos para revisarlo.',
+    },
+  },
+};

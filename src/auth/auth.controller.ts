@@ -422,6 +422,32 @@ export class AuthController {
     return this.selfRegistrationService.verifyShotraUser(body.email, body.code);
   }
 
+  @ApiOperation({ summary: 'Registrar un técnico de Magenta con verificación por correo (acceso base, sin paquete)' })
+  @Public()
+  @Post('register-magenta')
+  async registerMagenta(@Body() body: {
+    email: string; password: string; firstName: string; secondName?: string;
+    firstSurname: string; secondSurname?: string; documentType?: string; documentNumber?: string; phone: string;
+    birthdate?: string; gender?: string; civilStatus?: string;
+  } & ConsentInput, @Req() req: ExpressRequest) {
+    return this.selfRegistrationService.registerMagentaUser(body, this.requestMeta(req));
+  }
+
+  @ApiOperation({ summary: 'Activar Magenta en una cuenta CycloNet existente (valida la contraseña; exige términos + habeas data)' })
+  @Public()
+  @UseGuards(PasswordAttemptsRateLimitGuard)
+  @Post('activate-magenta')
+  async activateMagenta(@Body() body: { email: string; password: string } & ConsentInput, @Req() req: ExpressRequest) {
+    return this.selfRegistrationService.activateMagentaForExistingUser(body, this.requestMeta(req));
+  }
+
+  @ApiOperation({ summary: 'Verificar el correo de un técnico de Magenta (POST)' })
+  @Public()
+  @Post('verify-magenta')
+  async verifyMagenta(@Body() body: { email: string; code: string }) {
+    return this.selfRegistrationService.verifyMagentaUser(body.email, body.code);
+  }
+
   @ApiOperation({ summary: 'Verify Kiri user email via link (GET)' })
   @Public()
   @Get('verify-kiri')
@@ -489,6 +515,44 @@ export class AuthController {
     <h1>${isSuccess ? '¡Cuenta verificada!' : 'Verificación'}</h1>
     <p>${isSuccess ? 'Tu cuenta de SHOTRA ha sido activada. Ya puedes iniciar sesión en la app y empezar a conectar soluciones.' : (result.message || 'No se pudo verificar tu cuenta.')}</p>
     ${isSuccess ? `<a href="${shotraUrl}" class="btn">Ir a SHOTRA →</a>` : ''}
+  </div>
+</body></html>`;
+    res.send(html);
+  }
+
+  @ApiOperation({ summary: 'Verificar el correo de un técnico de Magenta desde el enlace (GET)' })
+  @Public()
+  @Get('verify-magenta')
+  @Header('Content-Type', 'text/html')
+  async verifyMagentaViaLink(@Query('email') email: string, @Query('code') code: string, @Res() res: Response) {
+    let result: any;
+    try {
+      result = await this.selfRegistrationService.verifyMagentaUser(email, code);
+    } catch (err) {
+      result = { success: false, message: err.message || 'Error de verificación' };
+    }
+    const isSuccess = result.success;
+    const magentaUrl = process.env.MAGENTA_LOGIN_URL || 'https://magenta.cyclonet.com.co/login';
+    const esc = (v: string) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
+    // Marca Magenta: azul #2E90DB solo decorativo; botones en #1D74AE (texto blanco). Trato de usted.
+    const html = `<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${isSuccess ? '¡Cuenta verificada!' : 'Verificación'} - Magenta</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Nunito Sans','Segoe UI',Arial,sans-serif;background:#F4F8FC;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1rem}
+  .card{background:#fff;border-radius:20px;padding:3rem 2.5rem;max-width:440px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(29,116,174,0.15);border-top:6px solid #2E90DB}
+  .icon{width:80px;height:80px;background:${isSuccess ? '#E3F1FB' : '#FFF3CD'};border-radius:24px;line-height:80px;font-size:40px;margin:0 auto 1.5rem}
+  h1{color:#1F2A37;font-size:1.5rem;margin-bottom:0.75rem;font-weight:800}
+  p{color:#4B5563;font-size:1rem;margin-bottom:1.5rem;line-height:1.6}
+  .btn{display:inline-block;min-height:44px;padding:0.85rem 2.5rem;background:#1D74AE;color:#fff;text-decoration:none;border-radius:50px;font-weight:700;font-size:1rem}
+</style></head>
+<body>
+  <div class="card">
+    <div class="icon">${isSuccess ? '✅' : '⚠️'}</div>
+    <h1>${isSuccess ? '¡Cuenta verificada!' : 'Verificación'}</h1>
+    <p>${isSuccess ? 'Su cuenta de Magenta quedó activa. Ya puede iniciar sesión y organizar sus trabajos.' : esc(result.message || 'No se pudo verificar su cuenta.')}</p>
+    ${isSuccess ? `<a href="${magentaUrl}" class="btn">Ir a Magenta →</a>` : ''}
   </div>
 </body></html>`;
     res.send(html);

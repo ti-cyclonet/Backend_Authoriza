@@ -49,7 +49,7 @@ describe('comisiones: insertar un esquema', () => {
 
 describe('comisiones: tramos y cálculo', () => {
   it('exige un tramo por plan y valores coherentes', () => {
-    expect(normalizeTiers([{ planKey: 'free', ratePercent: 10 }], ['FREE', 'PRO']).error).toMatch(/PRO/);
+    expect(normalizeTiers([{ planKey: 'base', ratePercent: 10 }], ['BASE', 'PRO']).error).toMatch(/PRO/);
     expect(normalizeTiers([{ planKey: 'DEFAULT', ratePercent: 80 }], ['DEFAULT']).error).toMatch(/entre 0 y 50/);
     expect(normalizeTiers([{ planKey: 'DEFAULT', ratePercent: 2, minFee: 500, maxFee: 100 }], ['DEFAULT']).error).toMatch(/tope/);
     expect(normalizeTiers([{ planKey: 'default', ratePercent: 2, maxFee: '' as any }], ['DEFAULT']).tiers).toEqual([
@@ -58,10 +58,10 @@ describe('comisiones: tramos y cálculo', () => {
   });
 
   it('tasa con tope, redondeada al peso', () => {
-    const tiers = normalizeTiers([{ planKey: 'FREE', ratePercent: 10, maxFee: 50000 }, { planKey: 'PRO', ratePercent: 5, maxFee: 50000 }], ['FREE', 'PRO']).tiers!;
-    expect(commissionFor(tiers, 'FREE', 150000)).toEqual({ ratePercent: 10, commission: 15000 });
+    const tiers = normalizeTiers([{ planKey: 'BASE', ratePercent: 10, maxFee: 50000 }, { planKey: 'PRO', ratePercent: 5, maxFee: 50000 }], ['BASE', 'PRO']).tiers!;
+    expect(commissionFor(tiers, 'BASE', 150000)).toEqual({ ratePercent: 10, commission: 15000 });
     expect(commissionFor(tiers, 'PRO', 2000000)).toEqual({ ratePercent: 5, commission: 50000 });
-    expect(commissionFor(tiers, 'FREE', 0)).toBeNull();
+    expect(commissionFor(tiers, 'BASE', 0)).toBeNull();
   });
 });
 
@@ -93,12 +93,12 @@ function crear(rows: any[] = []) {
 
 const magenta = (over: any = {}) => ({
   application: 'MAGENTA', concept: 'USO_HERRAMIENTA', name: 'Magenta 2027',
-  validFrom: '2027-01', tiers: [{ planKey: 'DEFAULT', ratePercent: 3, maxFee: 12000 }], ...over,
+  validFrom: '2027-01', tiers: [{ planKey: 'BASE', ratePercent: 3, maxFee: 12000 }], ...over,
 });
 const vigenteMagenta = {
   id: '11111111-1111-1111-1111-111111111111', application: 'MAGENTA', concept: 'USO_HERRAMIENTA',
   name: 'Inicial', validFrom: '2026-12', validTo: null, billingThreshold: '12000', packageId: null,
-  tiers: [{ planKey: 'DEFAULT', minAmount: '0', maxAmount: null, ratePercent: '2', minFee: '0', maxFee: '10000', priority: 0 }],
+  tiers: [{ planKey: 'BASE', minAmount: '0', maxAmount: null, ratePercent: '2', minFee: '0', maxFee: '10000', priority: 0 }],
 };
 
 describe('comisiones: servicio', () => {
@@ -131,7 +131,7 @@ describe('comisiones: servicio', () => {
     const shotra = {
       ...vigenteMagenta, id: '22222222-2222-2222-2222-222222222222', application: 'SHOTRA', concept: 'INTERMEDIACION',
       tiers: [
-        { planKey: 'FREE', minAmount: '0', maxAmount: null, ratePercent: '10', minFee: '0', maxFee: '50000', priority: 0 },
+        { planKey: 'BASE', minAmount: '0', maxAmount: null, ratePercent: '10', minFee: '0', maxFee: '50000', priority: 0 },
         { planKey: 'PRO', minAmount: '0', maxAmount: null, ratePercent: '5', minFee: '0', maxFee: '50000', priority: 0 },
       ],
     };
@@ -139,9 +139,9 @@ describe('comisiones: servicio', () => {
     const active = await service.active('magenta', '2027-04');
     expect(active.tiers[0]).toEqual(expect.objectContaining({ ratePercent: 2, maxFee: 10000 }));
 
-    const sim = await service.simulate(150000, 'FREE');
+    const sim = await service.simulate(150000, 'BASE');
     expect(sim.items.find((i) => i.application === 'SHOTRA')?.commission).toBe(15000);
-    expect(sim.items.find((i) => i.application === 'MAGENTA')).toEqual(expect.objectContaining({ planKey: 'DEFAULT', commission: 3000 }));
+    expect(sim.items.find((i) => i.application === 'MAGENTA')).toEqual(expect.objectContaining({ planKey: 'BASE', commission: 3000 }));
     expect(sim.shotraPlusMagenta).toEqual({ total: 18000, percent: 12 });
   });
 });

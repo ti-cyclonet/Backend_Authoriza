@@ -16,7 +16,7 @@ const DEFAULTS = [
     billingThreshold: 12000,
     packageName: 'SHOTRA COMISIONES',
     tiers: [
-      { planKey: 'FREE', ratePercent: 10, maxFee: 50000 },
+      { planKey: 'BASE', ratePercent: 10, maxFee: 50000 },
       { planKey: 'PRO', ratePercent: 5, maxFee: 50000 },
     ],
   },
@@ -26,7 +26,7 @@ const DEFAULTS = [
     name: 'Magenta: comisión por OT terminada',
     billingThreshold: 12000,
     packageName: 'MAGENTA COMISIONES',
-    tiers: [{ planKey: 'DEFAULT', ratePercent: 2, maxFee: 10000 }],
+    tiers: [{ planKey: 'BASE', ratePercent: 2, maxFee: 10000 }],
   },
   {
     application: 'INOUT',
@@ -43,6 +43,15 @@ export default class CommissionSchemesSeed {
     const schemes = dataSource.getRepository(CommissionScheme);
     const packages = dataSource.getRepository(Package);
     const validFrom = periodOf(new Date());
+
+    // Sin paquete gratuito: el plan sin paquete se llama BASE (antes FREE en
+    // Shotra y DEFAULT en Magenta). Idempotente.
+    await dataSource.query(
+      `UPDATE commission_tiers t SET "planKey" = 'BASE'
+         FROM commission_schemes s
+        WHERE t."schemeId" = s.id
+          AND ((s.application = 'SHOTRA' AND t."planKey" = 'FREE') OR (s.application = 'MAGENTA' AND t."planKey" = 'DEFAULT'))`,
+    );
 
     for (const d of DEFAULTS) {
       const count = await schemes.count({ where: { application: d.application, concept: d.concept } });
