@@ -1,7 +1,7 @@
 /**
- * Apps de acceso base del ecosistema: al registrarse, el usuario recibe el rol
- * de la app SIN paquete ni contrato y usa la app completa; paga comisión desde
- * el primer trabajo. Los paquetes (p. ej. SHOTRA PRO) solo suman beneficios.
+ * Apps por comisión del ecosistema (sin planes): al registrarse, el usuario
+ * recibe un contrato de uso de la app (ver usage-contracts.ts) con su rol
+ * ligado a él, usa la app completa y paga comisión desde el primer trabajo.
  *
  * Shotra le habla al usuario de tú; Magenta, siempre de usted (ver su guía de marca).
  */
@@ -23,8 +23,10 @@ export interface AppRegistrationInput {
 }
 
 interface BaseAppConfig {
-  /** Rol que da el acceso base (contractId null). */
+  /** Rol de la app, ligado al contrato de uso. */
   baseRole: string;
+  /** Paquete del contrato de uso; las facturas de comisión van ligadas a ese contrato. */
+  usagePackage: string;
   /** Paquete gratuito antiguo cuyo contrato también cuenta como acceso base (solo Shotra). */
   legacyFreePackage: string | null;
   verificationTemplate: string;
@@ -56,6 +58,7 @@ interface BaseAppConfig {
 export const BASE_APPS: Record<BaseApp, BaseAppConfig> = {
   Shotra: {
     baseRole: 'userShotra',
+    usagePackage: 'SHOTRA COMISIONES',
     legacyFreePackage: 'SHOTRA FREE',
     verificationTemplate: 'SHOTRA_VERIFICATION',
     verifyPath: 'verify-shotra',
@@ -84,6 +87,7 @@ export const BASE_APPS: Record<BaseApp, BaseAppConfig> = {
   },
   Magenta: {
     baseRole: 'tecnicoMagenta',
+    usagePackage: 'MAGENTA COMISIONES',
     legacyFreePackage: null,
     verificationTemplate: 'MAGENTA_VERIFICATION',
     verifyPath: 'verify-magenta',
