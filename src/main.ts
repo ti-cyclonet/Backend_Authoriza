@@ -23,6 +23,7 @@ import { seedCustomerParameters } from './seeds/customer-parameters.seed';
 import InoutParametersSeed from './seeds/inout-parameters.seed';
 import CommissionSchemesSeed from './seeds/commission-schemes.seed';
 import MagentaPackagesSeed from './seeds/magenta-packages.seed';
+import UsageContractsSeed from './seeds/usage-contracts.seed';
 import { NotificationsService } from './notifications/notifications.service';
 
 async function bootstrap() {
@@ -118,6 +119,8 @@ async function bootstrap() {
 
   // Esquemas de comisión iniciales (después de los paquetes: enlaza SHOTRA y MAGENTA COMISIONES)
   await new CommissionSchemesSeed().run(dataSource);
+  // Contrato de uso de Shotra y Magenta para los usuarios existentes (y retiro de SHOTRA PRO)
+  await new UsageContractsSeed().run(dataSource);
 
   // Seed de plantillas de email
   const notificationsService = app.get(NotificationsService);

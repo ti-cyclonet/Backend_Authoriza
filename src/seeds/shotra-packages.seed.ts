@@ -29,6 +29,11 @@ import { EntityCode } from '../entity-codes/entities/entity-code.entity';
  * El acceso admin completo a Shotra para el usuario interno lo otorga el paquete
  * CYCLON PLUS [+] (cyclon-plus-package.seed.ts), no un paquete SHOTRA DEV.
  */
+const RETIRED_PRO_DESCRIPTION =
+  'Retirado. Shotra no tiene planes: todos usan la app completa y pagan la misma comisión por servicio completado.';
+const USAGE_DESCRIPTION =
+  'Contrato de uso de Shotra: la app completa, con una comisión por servicio completado. Las comisiones se acumulan y se facturan al superar el mínimo; se pagan en FactoNet.';
+
 export default class ShotraPackagesSeed {
   async run(dataSource: DataSource): Promise<void> {
     const packageRepo = dataSource.getRepository(Package);
@@ -126,7 +131,10 @@ export default class ShotraPackagesSeed {
     }
 
     // ================================================================
-    // PAQUETE 2: SHOTRA PRO
+    // PAQUETE 2: SHOTRA PRO (RETIRADO)
+    // Shotra no tiene planes: todos usan la app completa y pagan la misma
+    // comisión. El paquete se conserva por los contratos que existieron; el
+    // seed de contratos de uso (usage-contracts.seed.ts) cancela los activos.
     // ================================================================
     const proPackageName = 'SHOTRA PRO';
     let proPkg = await packageRepo.findOne({ where: { name: proPackageName } });
@@ -137,28 +145,25 @@ export default class ShotraPackagesSeed {
         name: proPackageName,
         code,
         displayName: 'SHOTRA PRO',
-        description:
-          'Beneficios que suman al acceso base (que ya incluye toda la app). Más visibilidad, más confianza y menor comisión. Perfil destacado, matching prioritario, insignia de verificado, analytics de rendimiento y portafolio ampliado. Comisión reducida del 5% (la mitad): el ahorro paga la mensualidad desde ~$500.000/mes facturados.',
+        description: RETIRED_PRO_DESCRIPTION,
         price: 25000,
         isBillable: true,
-        showInLanding: true,
+        showInLanding: false,
         displayOrder: 2,
-        isHighlighted: true,
-        ctaLabel: 'Ser PRO',
+        isHighlighted: false,
         ctaType: 'register',
       });
       proPkg.targetApplication = 'Shotra';
       await packageRepo.save(proPkg);
       console.log('✅ Paquete SHOTRA PRO creado:', proPkg.id);
     } else {
-      // Ya existe: sincronizar textos comerciales del nuevo enfoque.
-      proPkg.description =
-        'Beneficios que suman al acceso base (que ya incluye toda la app). Más visibilidad, más confianza y menor comisión. Perfil destacado, matching prioritario, insignia de verificado, analytics de rendimiento y portafolio ampliado. Comisión reducida del 5% (la mitad): el ahorro paga la mensualidad desde ~$500.000/mes facturados.';
-      proPkg.price = 25000;
-      proPkg.isBillable = true;
-      proPkg.isHighlighted = true;
+      // Ya existe: se retira (no sale en la landing ni se ofrece).
+      proPkg.description = RETIRED_PRO_DESCRIPTION;
+      proPkg.showInLanding = false;
+      proPkg.isHighlighted = false;
+      (proPkg as any).ctaLabel = null;
       await packageRepo.save(proPkg);
-      console.log('⚠️ Paquete SHOTRA PRO ya existe, textos sincronizados:', proPkg.id);
+      console.log('⚠️ Paquete SHOTRA PRO retirado:', proPkg.id);
     }
 
     // Variables del plan PRO. VOLUMEN ilimitado (igual que FREE: no se capa la
@@ -208,12 +213,13 @@ export default class ShotraPackagesSeed {
     }
 
     // ================================================================
-    // PAQUETE 3: SHOTRA COMISIONES
-    // Contenedor facturable para las comisiones mensuales acumuladas del
-    // ofertante. Shotra crea un contrato de este paquete (lazy) por ofertante
-    // e inyecta el monto acumulado del mes como factura. price=0 porque el
-    // valor es variable (lo define Shotra). isBillable=true para que entre al
-    // ciclo de vida de facturas de Authoriza (payday, mora, suspension).
+    // PAQUETE 3: SHOTRA COMISIONES (contrato de uso)
+    // Cada ofertante tiene un contrato de uso de este paquete desde que se
+    // registra, con el rol userShotra ligado a él (auth/usage-contracts.ts).
+    // Shotra acumula las comisiones y, al superar el mínimo del esquema, emite
+    // la factura ligada a ese contrato. price=0 porque el valor es variable.
+    // isBillable=false para que el generador mensual de Authoriza no le cree
+    // facturas propias; el ciclo de impago aplica igual a las de comisión.
     // ================================================================
     const commissionPackageName = 'SHOTRA COMISIONES';
     let commissionPkg = await packageRepo.findOne({ where: { name: commissionPackageName } });
@@ -224,10 +230,9 @@ export default class ShotraPackagesSeed {
         name: commissionPackageName,
         code,
         displayName: 'SHOTRA COMISIONES',
-        description:
-          'Facturación mensual de comisiones de intermediación por servicios completados en Shotra.',
+        description: USAGE_DESCRIPTION,
         price: 0,
-        isBillable: true,
+        isBillable: false,
         showInLanding: false, // no es un plan que el usuario elige, es interno
         displayOrder: 99,
         isHighlighted: false,
@@ -236,12 +241,14 @@ export default class ShotraPackagesSeed {
       commissionPkg.targetApplication = 'Shotra';
       await packageRepo.save(commissionPkg);
       console.log('✅ Paquete SHOTRA COMISIONES creado:', commissionPkg.id);
-    } else {
-      console.log('⚠️ Paquete SHOTRA COMISIONES ya existe con ID:', commissionPkg.id);
+    } else if (commissionPkg.isBillable !== false || commissionPkg.description !== USAGE_DESCRIPTION) {
+      commissionPkg.isBillable = false;
+      commissionPkg.description = USAGE_DESCRIPTION;
+      await packageRepo.save(commissionPkg);
+      console.log('⚠️ Paquete SHOTRA COMISIONES pasado a contrato de uso:', commissionPkg.id);
     }
 
-    // Rol para SHOTRA COMISIONES (reutiliza userShotra: cualquier ofertante puede
-    // tener un contrato de comisiones sin importar su plan FREE/PRO)
+    // Rol del contrato de uso: userShotra
     if (userShotraRole) {
       const existingConfig = await configRepo.findOne({
         where: { package: { id: commissionPkg.id }, rol: { id: userShotraRole.id } },

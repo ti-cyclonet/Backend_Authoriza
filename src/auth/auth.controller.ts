@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Request, UseGuards, Get, Query, Res, Header, Req } from '@nestjs/common';
+import { Controller, Post, Body, Request, UseGuards, Get, Query, Res, Header, Req, BadRequestException } from '@nestjs/common';
 import { Response, Request as ExpressRequest } from 'express';
 import { AuthenticatedUser, AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -15,6 +15,7 @@ import { InternalOrAdminGuard } from '../notifications/guards/internal-or-admin.
 import { InternalKeyGuard, isInternalRequest } from '../common/guards/internal-key.guard';
 import { UsersService } from '../users/users.service';
 import { PasswordRecoveryService } from '../users/password-recovery.service';
+import { BASE_APPS, BaseApp } from './base-apps';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -216,6 +217,16 @@ export class AuthController {
     // Términos + datos, con la IP y el navegador del usuario (consentMeta).
     const billingCycle = body.billingCycle === 'annual' ? 'annual' : 'monthly';
     return this.selfRegistrationService.upgradePlanInternal(body.email, body.packageId, body, this.consentMeta(req, body), billingCycle, Number(body.firstInvoiceDiscountPct) || 0);
+  }
+
+  @ApiOperation({ summary: 'Interno: contrato de uso de Shotra o Magenta de un usuario (lo crea si no existe), para ligarle las facturas de comisión' })
+  @Public()
+  @UseGuards(InternalKeyGuard)
+  @Post('internal/usage-contract')
+  async usageContract(@Body() body: { userId: string; application: string }) {
+    const app = Object.keys(BASE_APPS).find((a) => a.toLowerCase() === String(body?.application || '').toLowerCase()) as BaseApp | undefined;
+    if (!app || !body?.userId) throw new BadRequestException('userId y application (Shotra o Magenta) son obligatorios');
+    return this.selfRegistrationService.usageContractFor(app, body.userId);
   }
 
   @ApiOperation({ summary: 'Interno: avatar vigente de un usuario por id o email (Shotra, Kiri)' })
