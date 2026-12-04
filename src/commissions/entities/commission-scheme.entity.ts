@@ -6,7 +6,7 @@ import {
  * Esquema de comisión de una app y un concepto, vigente por meses
  * (validFrom..validTo, 'YYYY-MM'). Lo configura el administrador de
  * Authoriza; Shotra, Magenta e InOut lo leen por la ruta interna.
- * Ver .kiro/specs/comisiones-por-periodo/design.md (repo cyclonet).
+ * Diseño: .kiro/specs/comisiones-por-periodo/design.md (carpeta de trabajo CycloNet).
  */
 @Entity('commission_schemes')
 @Index(['application', 'concept', 'validFrom'], { unique: true })
