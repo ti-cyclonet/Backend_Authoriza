@@ -3,32 +3,47 @@ import * as bcrypt from 'bcrypt';
 import { SelfRegistrationService } from './self-registration.service';
 
 /**
- * Acceso base a Shotra y Magenta, SIN paquete ni contrato: el rol de la app
- * (userShotra, tecnicoMagenta) + adminInvoices con contractId null. Solo el
- * dueño (con su contraseña) puede activarlo, y nunca se reactiva un acceso
- * suspendido ni una cuenta desactivada. Un paquete de beneficios cancelado
- * (p. ej. SHOTRA PRO) no bloquea el acceso base.
+ * Acceso a Shotra y Magenta por su contrato de uso (auth/usage-contracts.ts):
+ * al activar la app se crea el contrato (paquete SHOTRA/MAGENTA COMISIONES),
+ * el rol de la app queda ligado a él y adminInvoices va sin contrato. Solo el
+ * dueño (con su contraseña) puede activarlo, y nunca se reactiva un contrato
+ * suspendido, un rol desactivado ni una cuenta desactivada. Un SHOTRA PRO
+ * cancelado no bloquea.
  */
-describe('SelfRegistrationService · acceso base (Shotra, Magenta) con cuenta existente', () => {
+describe('SelfRegistrationService · contrato de uso (Shotra, Magenta) con cuenta existente', () => {
   const PASSWORD = 'clave-correcta-123';
   let hash: string;
   const consents = { acceptTerms: true, acceptHabeasData: true, termsVersion: 't1', habeasDataVersion: 'h1' };
 
   type RoleRow = { status: string; contractId: string | null; contractStatus?: string | null; packageName?: string | null };
 
-  /** Arma el servicio con lo justo: usuario, roles de la app y contratos SHOTRA FREE antiguos. */
-  function setup(opts: { user?: any; roles?: RoleRow[]; legacyFree?: { status: string }[] }) {
+  /**
+   * Arma el servicio con lo justo: usuario, contrato de uso (si ya tiene),
+   * roles de la app sin contrato de uso y contratos SHOTRA FREE antiguos.
+   */
+  function setup(opts: {
+    user?: any;
+    usage?: { id: string; status: string };
+    usageRoles?: { status: string }[];
+    roles?: RoleRow[];
+    legacyFree?: { status: string }[];
+  }) {
     const userRepository = { findOne: jest.fn(async () => opts.user ?? null), save: jest.fn() };
     const queries: { sql: string; params: any[] }[] = [];
     const dataSource = {
       query: jest.fn(async (sql: string) => {
+        if (sql.includes('ORDER BY (c.status')) return opts.usage ? [opts.usage] : [];
+        if (sql.includes('SELECT ur.status FROM user_roles')) return opts.usageRoles ?? [];
         if (sql.includes('FROM user_roles ur')) return (opts.roles ?? []).map((r) => ({ contractStatus: null, packageName: null, ...r }));
         if (sql.includes('FROM contract c JOIN package')) return opts.legacyFree ?? [];
         return [];
       }),
       transaction: jest.fn(async (cb: any) => cb({
-        findOne: jest.fn(async (_e: any, { where }: any) => ({ id: `rol-${where.strName}` })),
-        query: jest.fn(async (sql: string, params: any[] = []) => { queries.push({ sql, params }); return []; }),
+        query: jest.fn(async (sql: string, params: any[] = []) => {
+          queries.push({ sql, params });
+          if (sql.includes('INSERT INTO contract')) return [{ id: 'c-uso', status: 'ACTIVE' }];
+          return [];
+        }),
       })),
     };
     const consentsService = {
@@ -45,7 +60,8 @@ describe('SelfRegistrationService · acceso base (Shotra, Magenta) con cuenta ex
   beforeAll(async () => { hash = await bcrypt.hash(PASSWORD, 4); });
 
   const verifiedUser = () => ({ id: 'u1', strUserName: 'ana@x.co', strPassword: hash, isVerified: true, strStatus: 'ACTIVE' });
-  const inserts = (queries: { sql: string; params: any[] }[]) => queries.filter((q) => q.sql.startsWith('INSERT INTO user_roles'));
+  const roleInserts = (queries: { sql: string; params: any[] }[]) => queries.filter((q) => q.sql.startsWith('INSERT INTO user_roles'));
+  const contractInsert = (queries: { sql: string; params: any[] }[]) => queries.find((q) => q.sql.startsWith('INSERT INTO contract'));
 
   describe('activateShotraForExistingUser', () => {
     it('contraseña errada → 401 y no registra términos ni da acceso', async () => {
@@ -82,14 +98,28 @@ describe('SelfRegistrationService · acceso base (Shotra, Magenta) con cuenta ex
         .rejects.toBeInstanceOf(ForbiddenException);
     });
 
-    it('paquete PRO cancelado NO bloquea: vuelve al acceso base', async () => {
+    it('SHOTRA PRO cancelado NO bloquea: recibe su contrato de uso', async () => {
       const { service, queries } = setup({
         user: verifiedUser(),
         roles: [{ status: 'INACTIVE', contractId: 'c-pro', contractStatus: 'CANCELLED', packageName: 'SHOTRA PRO' }],
       });
       const r = await service.activateShotraForExistingUser({ email: 'ana@x.co', password: PASSWORD, ...consents });
       expect(r.success).toBe(true);
-      expect(inserts(queries)).toHaveLength(2);
+      expect(contractInsert(queries)?.params[4]).toBe('SHOTRA COMISIONES');
+    });
+
+    it('contrato de uso suspendido por impago → 403 y no lo reactiva', async () => {
+      const { service, dataSource } = setup({ user: verifiedUser(), usage: { id: 'c-uso', status: 'SUSPENDED' } });
+      await expect(service.activateShotraForExistingUser({ email: 'ana@x.co', password: PASSWORD, ...consents }))
+        .rejects.toBeInstanceOf(ForbiddenException);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('ya tiene contrato de uso activo → no crea otro, solo asegura los roles', async () => {
+      const { service, queries } = setup({ user: verifiedUser(), usage: { id: 'c-uso', status: 'ACTIVE' }, usageRoles: [{ status: 'ACTIVE' }] });
+      const r = await service.activateShotraForExistingUser({ email: 'ana@x.co', password: PASSWORD, ...consents });
+      expect(r.success).toBe(true);
+      expect(contractInsert(queries)).toBeUndefined();
     });
 
     it('cuenta CycloNet desactivada → 403', async () => {
@@ -98,27 +128,35 @@ describe('SelfRegistrationService · acceso base (Shotra, Magenta) con cuenta ex
         .rejects.toBeInstanceOf(ForbiddenException);
     });
 
-    it('todo bien → términos (SHOTRA_ACTIVATE), userShotra + adminInvoices SIN contrato, sin forzar ACTIVE', async () => {
+    it('todo bien → términos (SHOTRA_ACTIVATE), contrato de uso, userShotra ligado a él, adminInvoices sin contrato, sin forzar ACTIVE', async () => {
       const { service, consentsService, dataSource, queries } = setup({ user: verifiedUser() });
       const r = await service.activateShotraForExistingUser({ email: 'ana@x.co', password: PASSWORD, ...consents });
       expect(r.success).toBe(true);
       expect(consentsService.record).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1', application: 'Shotra', source: 'SHOTRA_ACTIVATE' }));
       expect(dataSource.transaction).toHaveBeenCalledTimes(1);
-      const ins = inserts(queries);
-      expect(ins.map((q) => q.params)).toEqual([['u1', 'rol-userShotra'], ['u1', 'rol-adminInvoices']]);
-      expect(ins.every((q) => q.sql.includes('NULL'))).toBe(true);
+
+      const contract = contractInsert(queries)!;
+      expect(contract.sql).toContain("'MONTHLY'");
+      expect(contract.sql).toContain("'ACTIVE'");
+      expect(contract.params).toEqual(['CTR-1', 'u1', 1, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 'SHOTRA COMISIONES']);
+
+      const [role, invoices] = roleInserts(queries);
+      expect(role.params).toEqual(['u1', 'userShotra', 'c-uso']);
+      expect(invoices.sql).toContain("'adminInvoices'");
+      expect(invoices.sql).toContain('NULL');
       const statusUpdate = queries.find((q) => q.sql.includes('"strStatus" = \'ACTIVE\''));
       expect(statusUpdate?.sql).toContain("IN ('UNCONFIRMED', 'CONFIRMED')");
     });
   });
 
   describe('activateMagentaForExistingUser', () => {
-    it('da tecnicoMagenta + adminInvoices sin contrato, con términos de Magenta y trato de usted', async () => {
+    it('crea el contrato MAGENTA COMISIONES con tecnicoMagenta ligado, con términos de Magenta y trato de usted', async () => {
       const { service, consentsService, queries } = setup({ user: verifiedUser() });
       const r = await service.activateMagentaForExistingUser({ email: 'ana@x.co', password: PASSWORD, ...consents });
       expect(r.message).toBe('Se activó Magenta en su cuenta CycloNet.');
       expect(consentsService.record).toHaveBeenCalledWith(expect.objectContaining({ application: 'Magenta', source: 'MAGENTA_ACTIVATE' }));
-      expect(inserts(queries).map((q) => q.params)).toEqual([['u1', 'rol-tecnicoMagenta'], ['u1', 'rol-adminInvoices']]);
+      expect(contractInsert(queries)?.params[4]).toBe('MAGENTA COMISIONES');
+      expect(roleInserts(queries)[0].params).toEqual(['u1', 'tecnicoMagenta', 'c-uso']);
     });
 
     it('rol tecnicoMagenta desactivado → 403 en usted', async () => {

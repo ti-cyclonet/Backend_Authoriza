@@ -32,6 +32,7 @@ import { LogAction } from '../logs/entities/log.entity';
 import { SelfRegisterDto, VerifyRegistrationDto } from './dto/self-register.dto';
 import { ConsentsService, ConsentInput, RequestMeta } from '../consents/consents.service';
 import { AppRegistrationInput, BASE_APPS, BaseApp } from './base-apps';
+import { usageAccessState, findUsageContract, createUsageContract, linkUsageRoles } from './usage-contracts';
 
 
 /** Firma del cliente tomada de la aceptación de Términos + Habeas Data al contratar. */
@@ -2041,73 +2042,37 @@ export class SelfRegistrationService {
   }
 
   /**
-   * Estado del acceso base de un usuario a la app:
-   * - 'active': tiene el rol base sin contrato (o, en cuentas antiguas de
-   *   Shotra, el rol con su contrato SHOTRA FREE activo).
-   * - 'blocked': un administrador desactivó el rol base, o el contrato
-   *   SHOTRA FREE antiguo quedó suspendido o cancelado.
-   * - 'none': nunca tuvo acceso.
-   * Un paquete de beneficios (p. ej. SHOTRA PRO) cancelado NO bloquea: el
-   * usuario vuelve al acceso base.
+   * Estado del acceso de un usuario a la app:
+   * - 'active': contrato de uso ACTIVO con el rol de la app activo.
+   * - 'blocked': contrato de uso suspendido o cancelado (impago), o un
+   *   administrador desactivó el rol. Sin contrato de uso aún: rol base
+   *   antiguo desactivado o contrato SHOTRA FREE antiguo no activo.
+   * - 'none': todavía no tiene acceso (o le falta ligar el rol).
+   * Un contrato SHOTRA PRO cancelado NO bloquea.
    */
   private async baseAppAccessState(app: BaseApp, userId: string): Promise<'none' | 'active' | 'blocked'> {
-    const cfg = BASE_APPS[app];
-    const roles: { status: string; contractId: string | null; contractStatus: string | null; packageName: string | null }[] =
-      await this.dataSource.query(
-        `SELECT ur.status, ur."contractId", c.status AS "contractStatus", p.name AS "packageName"
-           FROM user_roles ur
-           JOIN rol r ON r.id = ur."roleId"
-           LEFT JOIN contract c ON c.id = ur."contractId"
-           LEFT JOIN package p ON p.id = c."packageId"
-          WHERE ur."userId" = $1 AND r."strName" = $2`,
-        [userId, cfg.baseRole],
-      );
-    const base = roles.filter((r) => !r.contractId || (!!cfg.legacyFreePackage && r.packageName === cfg.legacyFreePackage));
-    const usable = (r: (typeof base)[number]) =>
-      r.status === 'ACTIVE' && (!r.contractId || r.contractStatus === ContractStatus.ACTIVE);
-    if (base.some(usable)) return 'active';
-    if (base.length) return 'blocked';
-
-    if (cfg.legacyFreePackage) {
-      const legacy: { status: string }[] = await this.dataSource.query(
-        `SELECT c.status FROM contract c JOIN package p ON p.id = c."packageId"
-          WHERE c."userId" = $1 AND p.name = $2 AND c."deletedAt" IS NULL`,
-        [userId, cfg.legacyFreePackage],
-      );
-      if (legacy.length && !legacy.some((c) => c.status === ContractStatus.ACTIVE)) return 'blocked';
-    }
-    return 'none';
+    return (await usageAccessState(this.dataSource, app, userId)).state;
   }
 
   /**
-   * Acceso base a la app, SIN paquete ni contrato: el rol base de la app
-   * (userShotra, tecnicoMagenta) + adminInvoices (FactoNet, para pagar las
-   * facturas de comisión), los dos con contractId null. La comisión se
-   * acumula desde el primer trabajo; los paquetes solo suman beneficios.
-   * NO toca contratos ni roles de otras aplicaciones. Idempotente.
+   * Acceso a la app por su contrato de uso (ver usage-contracts.ts): crea el
+   * contrato si no existe, liga a él el rol de la app y asegura adminInvoices
+   * (sin contrato, para pagar en FactoNet). No reactiva un contrato suspendido
+   * o cancelado ni un rol desactivado. NO toca otras aplicaciones. Idempotente.
    */
   private async ensureBaseAppAccess(app: BaseApp, userId: string): Promise<'ok' | 'blocked'> {
     const cfg = BASE_APPS[app];
-    if ((await this.baseAppAccessState(app, userId)) === 'blocked') return 'blocked';
+    const { state, contract } = await usageAccessState(this.dataSource, app, userId);
+    if (state === 'blocked') return 'blocked';
 
+    const code = contract ? null : await this.entityCodeService.generateCode('Contract');
     await this.dataSource.transaction(async (manager) => {
-      for (const roleName of [cfg.baseRole, 'adminInvoices']) {
-        const role = await manager.findOne(Rol, { where: { strName: roleName } });
-        if (!role) {
-          this.logger.warn(`Rol ${roleName} no encontrado; no se pudo asignar a ${userId} (${app}).`);
-          continue;
-        }
-        const existing = await manager.query(
-          `SELECT id FROM user_roles WHERE "userId" = $1 AND "roleId" = $2 AND "contractId" IS NULL`,
-          [userId, role.id],
-        );
-        if (!existing || existing.length === 0) {
-          await manager.query(
-            `INSERT INTO user_roles (id, "userId", "roleId", "contractId", status) VALUES (gen_random_uuid(), $1, $2, NULL, 'ACTIVE')`,
-            [userId, role.id],
-          );
-        }
+      let usage = contract ?? (await findUsageContract(manager, app, userId));
+      if (!usage) usage = await createUsageContract(manager, app, userId, code!);
+      if (usage.status === 'PENDING') {
+        await manager.query(`UPDATE contract SET status = 'ACTIVE' WHERE id = $1 AND status = 'PENDING'`, [usage.id]);
       }
+      await linkUsageRoles(manager, app, userId, usage.id);
 
       // Una cuenta recién confirmada pasa a ACTIVE. Antes se forzaba ACTIVE sin
       // mirar: reactivaba cuentas desactivadas por un administrador.
@@ -2117,8 +2082,30 @@ export class SelfRegistrationService {
       );
     });
 
-    this.logger.log(`Acceso base a ${app} (${cfg.baseRole} sin contrato) asignado a usuario ${userId}`);
+    this.logger.log(`Contrato de uso de ${app} (${cfg.usagePackage}, rol ${cfg.baseRole}) listo para usuario ${userId}`);
     return 'ok';
+  }
+
+  /**
+   * Contrato de uso de la app para facturar comisiones (lo piden Shotra y
+   * Magenta por la ruta interna). Si el usuario no tiene, se crea y se le
+   * liga el rol; si lo tiene (aunque esté suspendido), se devuelve tal cual.
+   */
+  async usageContractFor(app: BaseApp, userId: string): Promise<{ contractId: string; status: string }> {
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    const existing = await findUsageContract(this.dataSource, app, userId);
+    if (existing) return { contractId: existing.id, status: existing.status };
+    await this.ensureBaseAppAccess(app, userId);
+    const created = await findUsageContract(this.dataSource, app, userId);
+    if (!created) {
+      // Acceso bloqueado sin contrato de uso (rol desactivado): se crea el
+      // contrato para poder facturar, sin tocar el rol.
+      const code = await this.entityCodeService.generateCode('Contract');
+      const c = await createUsageContract(this.dataSource, app, userId, code);
+      return { contractId: c.id, status: c.status };
+    }
+    return { contractId: created.id, status: created.status };
   }
 
   async sendContactEmail(data: { name: string; email: string; phone?: string; subject?: string; message: string }) {

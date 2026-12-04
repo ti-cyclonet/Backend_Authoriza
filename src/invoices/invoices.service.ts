@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger, ConflictException, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, ConflictException, Optional, BadRequestException } from '@nestjs/common';
 import { pesos, totalFactura } from '../notifications/plantillas-facturacion';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between } from 'typeorm';
@@ -35,6 +35,16 @@ export class InvoicesService {
   ) {}
 
   async create(createInvoiceDto: CreateInvoiceDto): Promise<Invoice> {
+    if (createInvoiceDto.contractId) {
+      const rows: { userId: string }[] = await this.invoiceRepository.manager.query(
+        `SELECT "userId" FROM contract WHERE id = $1 AND "deletedAt" IS NULL`,
+        [createInvoiceDto.contractId],
+      );
+      if (!rows?.length) throw new BadRequestException('El contrato de la factura no existe');
+      if (rows[0].userId !== createInvoiceDto.userId) {
+        throw new BadRequestException('El contrato de la factura es de otro usuario');
+      }
+    }
     const { code, numbering } = this.invoiceNumbering
       ? await this.invoiceNumbering.nextCode()
       : { code: await this.entityCodeService.generateCode('Invoice'), numbering: null };

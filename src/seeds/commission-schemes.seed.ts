@@ -15,10 +15,7 @@ const DEFAULTS = [
     name: 'Shotra: comisión de intermediación',
     billingThreshold: 12000,
     packageName: 'SHOTRA COMISIONES',
-    tiers: [
-      { planKey: 'BASE', ratePercent: 10, maxFee: 50000 },
-      { planKey: 'PRO', ratePercent: 5, maxFee: 50000 },
-    ],
+    tiers: [{ planKey: 'BASE', ratePercent: 10, maxFee: 50000 }],
   },
   {
     application: 'MAGENTA',
@@ -51,6 +48,15 @@ export default class CommissionSchemesSeed {
          FROM commission_schemes s
         WHERE t."schemeId" = s.id
           AND ((s.application = 'SHOTRA' AND t."planKey" = 'FREE') OR (s.application = 'MAGENTA' AND t."planKey" = 'DEFAULT'))`,
+    );
+
+    // Shotra ya no tiene plan PRO: se quitan sus tramos de los esquemas que
+    // aún no empiezan (los vigentes y pasados son historia y no se tocan).
+    await dataSource.query(
+      `DELETE FROM commission_tiers t
+         USING commission_schemes s
+        WHERE t."schemeId" = s.id AND s.application = 'SHOTRA' AND t."planKey" = 'PRO' AND s."validFrom" > $1`,
+      [validFrom],
     );
 
     for (const d of DEFAULTS) {
