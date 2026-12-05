@@ -1,3 +1,4 @@
+import { Public } from '../auth/decorators/public.decorator';
 import {
   Controller,
   Get,
@@ -76,6 +77,7 @@ export class NotificationsController {
   }
 
   @Post('contact')
+  @Public() // formularios del landing, sin sesión (con límite de envíos)
   @UseGuards(ContactRateLimitGuard)
   sendContactForm(@Body() dto: ContactFormDto) {
     return this.notificationsService.sendContactForm(dto.name, dto.email, dto.subject, dto.message);
@@ -86,6 +88,7 @@ export class NotificationsController {
    * (opcional, máx. 5 MB) adjunta al correo. Mismo límite por IP.
    */
   @Post('job-application')
+  @Public() // formularios del landing, sin sesión (con límite de envíos)
   @UseGuards(ContactRateLimitGuard)
   @UseInterceptors(FileInterceptor('cv', { limits: { fileSize: CV_MAX_BYTES, files: 1 } }))
   sendJobApplication(@Body() dto: JobApplicationDto, @UploadedFile() cv?: Express.Multer.File) {
@@ -94,6 +97,7 @@ export class NotificationsController {
 
   /** Cotizador de la landing: resumen al cliente y al buzón comercial. Mismo límite por IP. */
   @Post('quote')
+  @Public() // formularios del landing, sin sesión (con límite de envíos)
   @UseGuards(ContactRateLimitGuard)
   sendQuoteRequest(@Body() dto: QuoteRequestDto) {
     return this.notificationsService.sendQuoteRequest(dto);

@@ -36,6 +36,8 @@ import { MailModule } from './mail/mail.module';
 import { CustomerParametersModule } from './customer-parameters/customer-parameters.module';
 import { CustomerParametersPeriodsModule } from './customer-parameters-periods/customer-parameters-periods.module';
 import { UsageLimitVariablesModule } from './usage-limit-variables/usage-limit-variables.module';
+import { APP_GUARD } from '@nestjs/core';
+import { SessionOrInternalGuard } from './auth/guards/session-or-internal.guard';
 
 @Module({
   imports: [
@@ -94,5 +96,7 @@ import { UsageLimitVariablesModule } from './usage-limit-variables/usage-limit-v
     UsageLimitVariablesModule,
     PlatformCostsModule,
   ],
+  // Ninguna ruta responde sin sesión, clave interna o @Public() (ver la guarda).
+  providers: [{ provide: APP_GUARD, useClass: SessionOrInternalGuard }],
 })
 export class AppModule {}
