@@ -76,7 +76,7 @@ async function bootstrap() {
   // ----------------------------------------------
 
 
-  // 🔹 Guard global (temporalmente deshabilitado)
+  // La guarda global es SessionOrInternalGuard (APP_GUARD en app.module.ts).
   // const reflector = app.get(Reflector);
   // app.useGlobalGuards(new JwtAuthGuard(reflector));
 
