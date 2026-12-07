@@ -4,6 +4,7 @@ import { CreateRolDto } from './dto/create-rol.dto';
 import { UpdateRolDto } from './dto/update-rol.dto';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AllowRoles, PLATFORM_ADMIN } from '../common/access/roles';
 
 @ApiTags('Roles')
 @Controller('roles')
@@ -11,6 +12,7 @@ export class RolesController {
   constructor(private readonly rolesService: RolesService) {}
 
   @ApiOperation({ summary: 'Create a role' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Post()
   create(@Body() createRolDto: CreateRolDto) {
     return this.rolesService.create(createRolDto);
@@ -23,6 +25,7 @@ export class RolesController {
   }
 
   @ApiOperation({ summary: 'Check if a role name is available' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Get('check-name')
   async checkRoleName(@Query('strName') strName: string) {
     if (!strName) {
@@ -39,6 +42,7 @@ export class RolesController {
   }
 
   @ApiOperation({ summary: 'Update a role by ID' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string, 
@@ -47,6 +51,7 @@ export class RolesController {
   }
 
   @ApiOperation({ summary: 'Delete a role by ID' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Delete(':id')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.rolesService.remove(id);

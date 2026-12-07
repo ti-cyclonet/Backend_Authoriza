@@ -2,7 +2,9 @@ import { Controller, Get, Post, Body, Param, Delete, Put } from '@nestjs/common'
 import { ConfigurationPackageService } from './configuration-package.service';
 import { CreateConfigurationPackageDto } from './dto/create-configuration-package.dto';
 import { UpdateConfigurationPackageDto } from './dto/update-configuration-package.dto';
+import { AllowRoles, PLATFORM_ADMIN } from '../common/access/roles';
 
+@AllowRoles(...PLATFORM_ADMIN)
 @Controller('configuration-packages')
 export class ConfigurationPackageController {
   constructor(private readonly service: ConfigurationPackageService) {}

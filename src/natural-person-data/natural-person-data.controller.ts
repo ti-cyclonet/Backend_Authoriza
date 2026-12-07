@@ -1,7 +1,9 @@
 import { Body, Controller, Delete, Get, Param, Post, Put } from "@nestjs/common";
 import { CreateNaturalPersonDataDto } from "./dto/create-natural-person-data.dto";
 import { NaturalPersonDataService } from "./natural-person-data.service";
+import { AllowRoles, PLATFORM_ADMIN } from '../common/access/roles';
 
+@AllowRoles(...PLATFORM_ADMIN)
 @Controller('natural-person-data')
 export class NaturalPersonDataController {
   constructor(private readonly service: NaturalPersonDataService) {}

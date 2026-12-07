@@ -4,6 +4,7 @@ import { CreateMenuoptionDto } from './dto/create-menuoption.dto';
 import { UpdateMenuoptionDto } from './dto/update-menuoption.dto';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AllowRoles, PLATFORM_ADMIN } from '../common/access/roles';
 
 @ApiTags('Menu Options')
 @Controller('menuoptions')
@@ -11,6 +12,7 @@ export class MenuoptionsController {
   constructor(private readonly menuoptionsService: MenuoptionsService) {}
 
   @ApiOperation({ summary: 'Create a menu option' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Post()
   create(@Body() createMenuoptionDto: CreateMenuoptionDto) {
     return this.menuoptionsService.create(createMenuoptionDto);
@@ -29,6 +31,7 @@ export class MenuoptionsController {
   }
 
   @ApiOperation({ summary: 'Update a menu option by ID' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string, 
@@ -37,6 +40,7 @@ export class MenuoptionsController {
   }
 
   @ApiOperation({ summary: 'Delete a menu option by ID' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Delete(':id')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.menuoptionsService.remove(id);

@@ -23,6 +23,8 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { AllowRoles, ACCOUNT_ADMINS, PLATFORM_ADMIN } from '../common/access/roles';
+import { AccountScope } from '../common/access/account-scope.service';
 import { Response } from 'express';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -64,8 +66,10 @@ export class UsersController {
     private readonly basicDataService: BasicDataService,
     private readonly naturalPersonService: NaturalPersonDataService,
     private readonly legalEntityService: LegalEntityDataService,
+    private readonly scope: AccountScope,
   ) {}
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Post()
   @ApiOperation({ summary: 'Create an user' })
   create(@Body() dto: CreateUserDto) {
@@ -103,6 +107,7 @@ export class UsersController {
    * falta asignarle un rol nuevo. Requiere sesión (guard de la clase):
    * expone datos personales, a diferencia de POST /auth/check-email.
    */
+  @AllowRoles(...ACCOUNT_ADMINS)
   @Get('lookup-by-email')
   @ApiOperation({ summary: 'Get an existing user identity summary by email (authenticated)' })
   async lookupByEmail(@Query('email') email: string) {
@@ -135,6 +140,7 @@ export class UsersController {
     return this.usersService.updateMyProfile(req.user.id, dto);
   }
 
+  @AllowRoles(...ACCOUNT_ADMINS)
   @Post('full')
   @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
   @ApiOperation({ summary: 'Create full user with nested data including document type' })
@@ -152,6 +158,7 @@ export class UsersController {
    * se toman del JWT del admin autenticado (tenantId/contractId), nunca del
    * body, para que no se pueda crear una dependencia sobre otro tenant.
    */
+  @AllowRoles(...ACCOUNT_ADMINS)
   @Post('dependents')
   @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
   @ApiOperation({ summary: 'Create a dependent user of the session tenant, with a role assigned' })
@@ -166,6 +173,7 @@ export class UsersController {
     return this.usersService.createDependentUser(dto, principalUserId, contractId);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Get()
   @ApiOperation({ summary: 'Get all users, optionally including soft-deleted' })
   async findAll(
@@ -235,6 +243,7 @@ export class UsersController {
 </html>`);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Post(':id/send-verification')
   @ApiOperation({ summary: 'Send verification email to user' })
   async sendVerification(@Param('id', ParseUUIDPipe) id: string) {
@@ -242,6 +251,7 @@ export class UsersController {
     return { message: 'Verification email sent' };
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Get('check-username/:userName')
   @ApiOperation({ summary: 'Check if a username is taken' })
   async checkUsername(@Param('userName') userName: string) {
@@ -249,6 +259,7 @@ export class UsersController {
     return { available: !isTaken };
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Get('check-company-code/:companyCode')
   @ApiOperation({ summary: 'Check if a company code is taken' })
   async checkCompanyCode(@Param('companyCode') companyCode: string) {
@@ -256,6 +267,7 @@ export class UsersController {
     return { available: !isTaken };
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Get('email/:email')
   @ApiOperation({ summary: 'Get user by email (with soft-deleted included)' })
   async findByEmail(@Param('email') email: string): Promise<UserResponseDto> {
@@ -265,6 +277,7 @@ export class UsersController {
     });
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Get('without-dependency/:id')
   @ApiOperation({
     summary: 'List users excluding the one this user depends on',
@@ -281,6 +294,7 @@ export class UsersController {
     );
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Get('independent')
   @ApiOperation({ summary: 'Get all users without dependency' })
   async findIndependentUsers(
@@ -295,13 +309,15 @@ export class UsersController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get user by ID' })
-  async findOne(@Param('id') id: string): Promise<UserResponseDto> {
+  async findOne(@Param('id') id: string, @Request() req): Promise<UserResponseDto> {
+    await this.scope.assertUserInAccount(req, id);
     const user = await this.usersService.findOne(id);
     return plainToInstance(UserResponseDto, user, {
       excludeExtraneousValues: true,
     });
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Post(':id/assign-role')
   @ApiOperation({ summary: 'Assign a role to a user' })
   @ApiBody({ schema: { example: { roleId: 'uuid-of-role' } } })
@@ -314,7 +330,9 @@ export class UsersController {
   async changePassword(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ChangePasswordDto,
+    @Request() req,
   ) {
+    this.scope.assertSelf(req, id);
     return this.usersService.changePassword(
       id,
       dto.oldPassword,
@@ -322,24 +340,28 @@ export class UsersController {
     );
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Post(':id/reset-password')
   @ApiOperation({ summary: 'Reset user password to the generic one (admin)' })
   async resetPassword(@Param('id', ParseUUIDPipe) id: string) {
     return this.usersService.resetPassword(id);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Put(':id')
   @ApiOperation({ summary: 'Update user data' })
   update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
     return this.usersService.update(id, dto);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Patch(':id/toggle-status')
   @ApiOperation({ summary: 'Toggle user status between ACTIVE and INACTIVE' })
   toggleStatus(@Param('id') id: string) {
     return this.usersService.toggleStatus(id);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Patch(':id/set-authorized-signer')
   @ApiOperation({ summary: 'Set or unset user as authorized signer' })
   setAuthorizedSigner(
@@ -349,6 +371,7 @@ export class UsersController {
     return this.usersService.setAuthorizedSigner(id, isAuthorizedSigner);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Patch(':id/status-with-dependents')
   @ApiOperation({ summary: 'Update status for user and its dependents' })
   async updateStatusAndDependents(
@@ -369,6 +392,7 @@ export class UsersController {
     return this.usersService.updateStatusWithDependents(id, status);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Delete(':userId/roles')
   @ApiOperation({ summary: 'Remove role from user' })
   async removeUserRole(@Param('userId') userId: string) {
@@ -376,6 +400,7 @@ export class UsersController {
     return { message: 'Role removed successfully', user: updatedUser };
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Patch(':id/remove-dependency')
   @ApiOperation({ summary: 'Remove dependency relation from a user' })
   @ApiResponse({ status: 200, description: 'Dependency removed successfully' })
@@ -384,6 +409,7 @@ export class UsersController {
     return this.usersService.removeDependency(id);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Delete(':id')
   @ApiOperation({ summary: 'Soft delete a user' })
   async remove(
@@ -394,12 +420,14 @@ export class UsersController {
     return this.usersService.remove(id, forceFlag);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Patch(':id/restore')
   @ApiOperation({ summary: 'Restore a soft-deleted user' })
   async restore(@Param('id', ParseUUIDPipe) id: string) {
     return this.usersService.restore(id);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Patch(':id/restore-with-dependents')
   @ApiOperation({ summary: 'Restore a soft-deleted user and its dependents' })
   async restoreWithDependents(@Param('id', ParseUUIDPipe) id: string) {

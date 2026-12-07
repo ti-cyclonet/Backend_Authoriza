@@ -6,6 +6,7 @@ import { PeriodValidationService } from './period-validation.service';
 import { GlobalParametersPeriodsService } from '../global-parameters-periods/global-parameters-periods.service';
 import { GlobalParametersService } from '../global-parameters/global-parameters.service';
 import { CreateGlobalParametersPeriodDto } from '../global-parameters-periods/dto/create-global-parameters-period.dto';
+import { AllowRoles, BILLING_ADMINS } from '../common/access/roles';
 
 @Controller('periods')
 export class PeriodController {
@@ -16,11 +17,13 @@ export class PeriodController {
     private readonly globalParametersService: GlobalParametersService
   ) {}
 
+  @AllowRoles(...BILLING_ADMINS)
   @Post('subperiods')
   createSubperiod(@Body() dto: any) {
     return this.periodService.createSubperiod(dto);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Post()
   create(@Body() dto: CreatePeriodDto) {
     return this.periodService.create(dto);
@@ -68,21 +71,25 @@ export class PeriodController {
     return this.globalParametersPeriodsService.findByPeriod(periodId);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Patch(':id')
   update(@Param('id') id: string, @Body() dto: UpdatePeriodDto) {
     return this.periodService.update(id, dto);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Patch(':id/deactivate')
   deactivate(@Param('id') id: string) {
     return this.periodService.deactivate(id);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Patch(':id/activate')
   activate(@Param('id') id: string) {
     return this.periodService.activate(id);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Post(':id/parameters')
   async addParameter(@Param('id') periodId: string, @Body() body: any) {
     try {
@@ -107,16 +114,19 @@ export class PeriodController {
     }
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.periodService.remove(id);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Delete(':id/force')
   forceRemove(@Param('id') id: string) {
     return this.periodService.forceRemove(id);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Post('validation/validate-expiry')
   async validateExpiry() {
     await this.periodValidationService.validateActivePeriodExpiry();

@@ -5,7 +5,9 @@ import { DashboardOverviewService } from './dashboard-overview.service';
 import { AdminAuthorizaGuard } from '../platform-costs/admin-authoriza.guard';
 import { DashboardStatsDto } from './dto/dashboard-stats.dto';
 import { DateRangeDto } from './dto/date-range.dto';
+import { AllowRoles, PLATFORM_ADMIN } from '../common/access/roles';
 
+@AllowRoles(...PLATFORM_ADMIN)
 @Controller('dashboard')
 @UseGuards(JwtAuthGuard)
 export class DashboardController {
