@@ -146,6 +146,8 @@ describe('SelfRegistrationService · contrato de uso (Shotra, Magenta) con cuent
       expect(invoices.sql).toContain('NULL');
       const statusUpdate = queries.find((q) => q.sql.includes('"strStatus" = \'ACTIVE\''));
       expect(statusUpdate?.sql).toContain("IN ('UNCONFIRMED', 'CONFIRMED')");
+      // strStatus es un enum de Postgres: upper()/lower() no existen para él (falló en producción)
+      expect(statusUpdate?.sql).not.toMatch(/(upper|lower)\s*\(/i);
     });
   });
 
