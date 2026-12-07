@@ -10,6 +10,7 @@ import {
   UseInterceptors,
   UploadedFiles,
   BadRequestException,
+  Req,
 } from '@nestjs/common';
 import { PackageService } from './package.service';
 import { CreatePackageDto } from './dto/create-package.dto';
@@ -18,11 +19,17 @@ import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { Public } from '../auth/decorators/public.decorator';
+import { AllowRoles, PLATFORM_ADMIN } from '../common/access/roles';
+import { AccountScope } from '../common/access/account-scope.service';
 
 @Controller('packages')
 export class PackageController {
-  constructor(private readonly packageService: PackageService) {}
+  constructor(
+    private readonly packageService: PackageService,
+    private readonly scope: AccountScope,
+  ) {}
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Post()
   @UseInterceptors(
     FilesInterceptor('files', 3, {
@@ -70,6 +77,7 @@ export class PackageController {
     return this.packageService.findAll(paginationDto);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Get('check-name')
   async checkName(@Query('name') name: string) {
     const exists = await this.packageService.checkNameExists(name);
@@ -83,7 +91,8 @@ export class PackageController {
   }
 
   @Get('contracted/:userId')
-  findContractedByUser(@Param('userId') userId: string) {
+  async findContractedByUser(@Param('userId') userId: string, @Req() req: any) {
+    await this.scope.assertUserInAccount(req, userId);
     return this.packageService.findContractedByUser(userId);
   }
 
@@ -92,11 +101,13 @@ export class PackageController {
     return this.packageService.findOne(id);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Put(':id')
   update(@Param('id') id: string, @Body() updatePackageDto: UpdatePackageDto) {
     return this.packageService.update(id, updatePackageDto);
   }
 
+  @AllowRoles(...PLATFORM_ADMIN)
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.packageService.remove(id);

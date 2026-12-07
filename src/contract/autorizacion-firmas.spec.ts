@@ -179,7 +179,7 @@ describe('ContractController · el firmante sale del JWT', () => {
     issueContract: jest.fn(async () => ({})),
     uploadContractPDF: jest.fn(async () => 'https://pdf'),
   };
-  const controller = new ContractController(contractService);
+  const controller = new ContractController(contractService, {} as any, {} as any);
   const req = (userId?: string) => ({ headers: {}, ip: '9.9.9.9', user: userId ? { id: userId } : undefined });
 
   beforeEach(() => jest.clearAllMocks());
