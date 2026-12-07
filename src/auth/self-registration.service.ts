@@ -2077,7 +2077,7 @@ export class SelfRegistrationService {
       // Una cuenta recién confirmada pasa a ACTIVE. Antes se forzaba ACTIVE sin
       // mirar: reactivaba cuentas desactivadas por un administrador.
       await manager.query(
-        `UPDATE "user" SET "strStatus" = 'ACTIVE' WHERE id = $1 AND upper("strStatus") IN ('UNCONFIRMED', 'CONFIRMED')`,
+        `UPDATE "user" SET "strStatus" = 'ACTIVE' WHERE id = $1 AND "strStatus" IN ('UNCONFIRMED', 'CONFIRMED')`,
         [userId],
       );
     });
