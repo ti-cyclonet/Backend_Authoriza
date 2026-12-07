@@ -1,5 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
+import { AllowRoles, PLATFORM_ADMIN } from './common/access/roles';
 
+@AllowRoles(...PLATFORM_ADMIN)
 @Controller('test')
 export class TestController {
   constructor() {

@@ -1,7 +1,9 @@
 import { Body, Controller, Delete, Get, Param, Post, Put } from "@nestjs/common";
 import { CreateLegalEntityDataDto } from "./dto/create-legal-entity-data.dto";
 import { LegalEntityDataService } from "./legal-entity-data.service";
+import { AllowRoles, PLATFORM_ADMIN } from '../common/access/roles';
 
+@AllowRoles(...PLATFORM_ADMIN)
 @Controller('legal-entity-data')
 export class LegalEntityDataController {
   constructor(private readonly service: LegalEntityDataService) {}

@@ -21,6 +21,7 @@ import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { UseGuards } from '@nestjs/common';
 import { Rol } from 'src/roles/entities/rol.entity';
+import { AllowRoles, PLATFORM_ADMIN } from '../common/access/roles';
 
 @ApiTags('Applications')
 @Controller('applications')
@@ -28,6 +29,7 @@ export class ApplicationsController {
   constructor(private readonly applicationsService: ApplicationsService) {}
 
   @ApiOperation({ summary: 'Check if an application name is available' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Post('check-name')
   async checkApplicationName(
     @Body('strName') strName: string,
@@ -39,6 +41,7 @@ export class ApplicationsController {
   }
 
   @ApiOperation({ summary: 'Create a new application' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Post()
   @UseInterceptors(FileInterceptor('file'))
   async createApplication(
@@ -85,6 +88,7 @@ export class ApplicationsController {
   }
 
   @ApiOperation({ summary: 'Update an application by ID' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Patch(':id')
   @UseInterceptors(FileInterceptor('file'))
   async updateApp(
@@ -96,6 +100,7 @@ export class ApplicationsController {
   }
 
   @ApiOperation({ summary: 'Delete an application by ID' })
+  @AllowRoles(...PLATFORM_ADMIN)
   @Delete(':id')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.applicationsService.remove(id);

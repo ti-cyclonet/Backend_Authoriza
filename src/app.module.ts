@@ -38,9 +38,12 @@ import { CustomerParametersPeriodsModule } from './customer-parameters-periods/c
 import { UsageLimitVariablesModule } from './usage-limit-variables/usage-limit-variables.module';
 import { APP_GUARD } from '@nestjs/core';
 import { SessionOrInternalGuard } from './auth/guards/session-or-internal.guard';
+import { AllowRolesGuard } from './common/access/allow-roles.guard';
+import { AccessModule } from './common/access/access.module';
 
 @Module({
   imports: [
+    AccessModule,
     ConfigModule.forRoot({
       isGlobal: true,
     }),
@@ -96,7 +99,12 @@ import { SessionOrInternalGuard } from './auth/guards/session-or-internal.guard'
     UsageLimitVariablesModule,
     PlatformCostsModule,
   ],
-  // Ninguna ruta responde sin sesión, clave interna o @Public() (ver la guarda).
-  providers: [{ provide: APP_GUARD, useClass: SessionOrInternalGuard }],
+  // Ninguna ruta responde sin sesión, clave interna o @Public() (ver la guarda);
+  // después, @AllowRoles limita la ruta a ciertos roles (common/access/roles.ts).
+  // El orden importa: la segunda usa el req.user que deja la primera.
+  providers: [
+    { provide: APP_GUARD, useClass: SessionOrInternalGuard },
+    { provide: APP_GUARD, useClass: AllowRolesGuard },
+  ],
 })
 export class AppModule {}

@@ -19,17 +19,27 @@ import { CreateContractDto } from './dto/create-contract.dto';
 import { UpdateContractDto } from './dto/update-contract.dto';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { Public } from '../auth/decorators/public.decorator';
-import { InternalKeyGuard } from '../common/guards/internal-key.guard';
+import { InternalKeyGuard, isInternalRequest } from '../common/guards/internal-key.guard';
+import { AllowRoles, BILLING_ADMINS, hasRole } from '../common/access/roles';
+import { AccountScope } from '../common/access/account-scope.service';
+import { JwtService } from '@nestjs/jwt';
+import { storeProfileOf } from './store-profile';
 
 @Controller('contracts')
 export class ContractController {
-  constructor(private readonly contractService: ContractService) {}
+  constructor(
+    private readonly contractService: ContractService,
+    private readonly scope: AccountScope,
+    private readonly jwtService: JwtService,
+  ) {}
 
+  @AllowRoles(...BILLING_ADMINS)
   @Post()
   create(@Body() dto: CreateContractDto) {
     return this.contractService.create(dto);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Post(':id/pdf')
   async uploadPDF(
     @Param('id') contractId: string,
@@ -71,6 +81,7 @@ export class ContractController {
     res.send(buffer);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Patch(':id/sign')
   async signContract(@Param('id') contractId: string) {
     return this.contractService.signContract(contractId);
@@ -87,6 +98,7 @@ export class ContractController {
     return this.contractService.signAsClient(contractId, body.signedBy, ip, req.user?.id);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Post(':id/sign-admin')
   async signAsAdmin(
     @Param('id') contractId: string,
@@ -99,20 +111,24 @@ export class ContractController {
   }
 
   @Get(':id/signatures')
-  async getSignatures(@Param('id') contractId: string) {
+  async getSignatures(@Param('id') contractId: string, @Req() req: any) {
+    await this.scope.assertContractInAccount(req, contractId, BILLING_ADMINS);
     return this.contractService.getSignatures(contractId);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Patch(':id/issue')
   async issueContract(@Param('id') contractId: string, @Req() req: any) {
     return this.contractService.issueContract(contractId, req.user?.id);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Get('active')
   findActive() {
     return this.contractService.findActive();
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Get('validate-prefix/:codePrefix')
   async validateCodePrefix(@Param('codePrefix') codePrefix: string) {
     try {
@@ -124,7 +140,8 @@ export class ContractController {
   }
 
   @Get('user/:userId')
-  findByUser(@Param('userId') userId: string) {
+  async findByUser(@Param('userId') userId: string, @Req() req: any) {
+    await this.scope.assertUserInAccount(req, userId, BILLING_ADMINS);
     return this.contractService.findByUser(userId);
   }
 
@@ -165,41 +182,73 @@ export class ContractController {
     return this.contractService.addFreeMonths(tenantId, body?.application || 'Kiri', body?.months);
   }
 
+  /**
+   * Contrato de una cuenta. Público porque la tienda de InOut
+   * (marketplace/:tenantId) lo pide sin sesión para mostrar el sector y el
+   * contacto del negocio. Solo la propia cuenta, administración y los otros
+   * backends reciben el contrato completo; los demás, el perfil de tienda.
+   */
+  @Public()
   @Get('tenant/:tenantId')
-  findByTenant(@Param('tenantId') tenantId: string) {
-    return this.contractService.findByTenant(tenantId);
+  async findByTenant(@Param('tenantId') tenantId: string, @Req() req: any) {
+    const contract = await this.contractService.findByTenant(tenantId);
+    if (isInternalRequest(req)) return contract;
+    const session = this.optionalSession(req);
+    const own = !!session && [session.tenantId, session.sub].includes(contract.user?.id);
+    if (own || hasRole({ headers: req.headers, user: session && { id: session.sub, rol: session.rol } }, BILLING_ADMINS)) {
+      return contract;
+    }
+    return storeProfileOf(contract);
   }
 
+  /** JWT válido si viene (ruta pública): nunca falla, devuelve null. */
+  private optionalSession(req: any): { sub: string; tenantId?: string; rol?: string } | null {
+    const auth = String(req.headers?.authorization || '');
+    if (!auth.startsWith('Bearer ')) return null;
+    try {
+      return this.jwtService.verify(auth.slice(7));
+    } catch {
+      return null;
+    }
+  }
+
+  @AllowRoles(...BILLING_ADMINS)
   @Get('package/:packageId')
   findByPackage(@Param('packageId') packageId: string) {
     return this.contractService.findByPackage(packageId);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  async findOne(@Param('id') id: string, @Req() req: any) {
+    await this.scope.assertContractInAccount(req, id, BILLING_ADMINS);
     return this.contractService.findOne(id);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Get()
   findAll(@Query() paginationDto: PaginationDto) {
     return this.contractService.findAll(paginationDto);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Patch(':id/activate')
   activateContract(@Param('id') id: string) {
     return this.contractService.activateContract(id);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Patch(':id/status')
   updateStatus(@Param('id') id: string, @Body() body: { status: string }) {
     return this.contractService.updateStatus(id, body.status);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Patch(':id')
   update(@Param('id') id: string, @Body() dto: UpdateContractDto) {
     return this.contractService.update(id, dto);
   }
 
+  @AllowRoles(...BILLING_ADMINS)
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.contractService.remove(id);
