@@ -163,6 +163,9 @@ export class SelfRegistrationService {
         code: principalCode,
         strStatus: 'UNCONFIRMED',
         isVerified: false,
+        // Registro de una sola cuenta: el titular firma sus propios contratos.
+        // Con operador, el firmante es el operador (dependencia, paso 4.7).
+        isAuthorizedSigner: !dto.dependent,
         mustChangePassword: true,
         lastPasswordChange: new Date(),
         verificationCode,
@@ -296,6 +299,16 @@ export class SelfRegistrationService {
         // Planes de FactoNet: el primer mes es gratis (lo descuenta el generador de facturas)
         freeMonthsCredit: pkg.isBillable && String(pkg.targetApplication || '').toLowerCase() === 'factonet' ? 1 : 0,
       });
+      // Plan pago elegido al registrarse: aceptar los Términos y la autorización
+      // de datos (exigidos arriba) ES la firma del cliente, como en el cambio de
+      // plan. El contrato se activa al confirmar el correo; la firma de CycloNet
+      // es una contrafirma posterior.
+      if (pkg.isBillable && Number(pkg.price) > 0) {
+        contract.clientSignedAt = new Date();
+        contract.clientSignedBy = dto.principal.email;
+        contract.clientSignedByUserId = savedPrincipal.id;
+        contract.clientSignedIp = meta.ipAddress || 'unknown';
+      }
       const savedContract = await manager.save(contract);
 
       // 4.7 Create user dependency (solo si se creo un operador; admin queda
@@ -619,6 +632,33 @@ export class SelfRegistrationService {
 
       return { contract, isFree, contractActivated, bothVerified };
     });
+
+    // Plan pago firmado por aceptación al registrarse: con los correos
+    // confirmados queda activo (activateIfClientSigned activa también a los usuarios).
+    if (result.bothVerified && !result.isFree && result.contract.clientSignedAt
+        && result.contract.status !== ContractStatus.ACTIVE && this.contractService) {
+      try {
+        const full = await this.contractService.findOne(result.contract.id);
+        const activated = await this.contractService.activateIfClientSigned(full);
+        if (activated.status === ContractStatus.ACTIVE) {
+          return {
+            success: true,
+            message: '¡Registro completado! Al aceptar los Términos y la autorización de datos firmaste tu contrato y tu plan ya está activo. Ya puedes iniciar sesión.',
+            contractActivated: true,
+            appName: appTarget(result.contract).name,
+            loginUrl: appTarget(result.contract).loginUrl,
+            data: {
+              contractCode: activated.code,
+              packageName: result.contract.package?.name || '',
+              startDate: activated.startDate ? String(activated.startDate) : null,
+              endDate: activated.endDate ? String(activated.endDate) : null,
+            },
+          };
+        }
+      } catch (err) {
+        this.logger.warn(`No se pudo activar el contrato ${result.contract.code}: ${err.message}`);
+      }
+    }
 
     if (result.contractActivated) {
       // Notify adminFactonet about the activated free contract
@@ -950,14 +990,14 @@ export class SelfRegistrationService {
               const principalUser = await this.userRepository.findOne({ where: { id: dependency.principalUserId } });
               if (principalUser) {
                 // El contrato es del titular; el rol (p. ej. empresaFactonet) es para quien lo pide
-                return this.createContractForUpgrade(principalUser, pkg, packageId, billingCycle, 0, null, null, user.id);
+                return this.createContractForUpgrade(principalUser, pkg, packageId, billingCycle, 0, dependency.isAuthorizedSigner ? clientSignature : null, null, user.id);
               }
             }
             const currentIsPaid = Number(principalContract.package?.price) > 0 && (principalContract.package as any)?.isBillable !== false;
             if (currentIsPaid && newPackageIsFree) {
               throw new BadRequestException('No es posible cambiar de un plan pago a un plan gratuito.');
             }
-            return this.executeUpgrade(principalContract, pkg, packageId, billingCycle);
+            return this.executeUpgrade(principalContract, pkg, packageId, billingCycle, 0, dependency.isAuthorizedSigner ? clientSignature : null);
           }
         }
       }
@@ -1167,8 +1207,26 @@ export class SelfRegistrationService {
     contract.pdfUrl = null;
     contract.issuedAt = isBillable ? null : new Date();
     contract.signedAt = null;
+    // Plan pago aceptado con Términos + datos: esa aceptación es la firma del
+    // cliente (también cuando el contrato se cambia en sitio, p. ej. una prueba
+    // vencida que pasa a un plan pago). Se activa abajo, como en un contrato nuevo.
+    const firmadoPorAceptacion = isBillable && !!clientSignature && Number(pkg.price) > 0;
+    contract.clientSignedAt = firmadoPorAceptacion ? clientSignature!.at : null;
+    contract.clientSignedBy = firmadoPorAceptacion ? clientSignature!.by : null;
+    contract.clientSignedByUserId = firmadoPorAceptacion ? clientSignature!.userId : null;
+    contract.clientSignedIp = firmadoPorAceptacion ? clientSignature!.ip : null;
 
     await this.contractRepository.save(contract);
+
+    let activated = false;
+    if (firmadoPorAceptacion && this.contractService) {
+      try {
+        const full = await this.contractService.findOne(contract.id);
+        activated = (await this.contractService.activateIfClientSigned(full)).status === ContractStatus.ACTIVE;
+      } catch (err) {
+        this.logger.warn(`No se pudo activar el contrato ${contract.code}: ${err.message}`);
+      }
+    }
 
     // Log the plan upgrade
     await this.logsService.info(
@@ -1207,7 +1265,9 @@ export class SelfRegistrationService {
       await this.assignKiriPlusRolesAndSigner(contract);
     }
 
-    const message = isBillable && isKiriApp
+    const message = activated
+      ? `Plan cambiado a "${pkg.name}". Al aceptar los Términos y Condiciones y la autorización de tratamiento de datos firmaste el nuevo contrato, y tu nuevo plan ya está activo.`
+      : isBillable && isKiriApp
       ? `Plan cambiado a "${pkg.name}". Se generó un contrato pendiente de firma. Primero lo firmará el administrador de CycloNet; cuando lo haga, recibirás un correo con el enlace para revisarlo y firmarlo tú en FactoNet (billing.cyclonet.com.co). Puedes seguir usando tu plan actual mientras tanto; al firmar ambas partes, tu nuevo plan se activará automáticamente.`
       : isBillable
         ? `Plan cambiado a "${pkg.name}". Tu contrato será activado por un administrador. Se te ha asignado acceso a FactoNet para gestionar tu facturación.`

@@ -389,6 +389,11 @@ export class ContractService {
     return { data: contracts, total, limit, offset, totalPages: Math.ceil(total / limit) };
   }
 
+  /** URL desde la que el servidor puede leer el PDF del contrato (firmada en Cloudinary). */
+  pdfFetchUrl(pdfUrl: string): string {
+    return this.cloudinaryService.pdfFetchUrl(pdfUrl);
+  }
+
   async savePdfUrl(contractId: string, pdfUrl: string): Promise<Contract> {
     const contract = await this.findOne(contractId);
     contract.pdfUrl = pdfUrl;

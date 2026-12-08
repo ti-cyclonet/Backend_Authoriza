@@ -86,4 +86,19 @@ describe('SelfRegistrationService.upgradePlanFromApp', () => {
     expect(res.pendingActivation).toBe(false);
     expect(res.message).toMatch(/ya está activo/);
   });
+
+  it('una prueba vencida que pasa a un plan pago (cambio en sitio) también queda firmada y activa', async () => {
+    const vencido = { id: 'c-free', code: 'CT-1', status: ContractStatus.EXPIRED, codePrefix: 'TIE', user: OWNER, package: FREE };
+    const repo = (service as any).contractRepository;
+    repo.findOne.mockImplementation(async () => vencido);
+    (service as any).logsService = { info: jest.fn() };
+    const activate = jest.fn(async (c: any) => ({ ...c, status: ContractStatus.ACTIVE }));
+    (service as any).contractService = { findOne: jest.fn(async (id: string) => ({ id, clientSignedAt: new Date() })), activateIfClientSigned: activate };
+    (global as any).fetch = jest.fn(async () => ({ ok: true }));
+
+    const res: any = await service.upgradePlanFromApp({ id: OWNER.id, rol: 'adminInout' }, PRO.id, consents, { ipAddress: '1.2.3.4' });
+    expect(saved[0]).toMatchObject({ id: 'c-free', clientSignedBy: OWNER.strUserName, clientSignedByUserId: OWNER.id, clientSignedIp: '1.2.3.4' });
+    expect(activate).toHaveBeenCalledWith(expect.objectContaining({ id: 'c-free' }));
+    expect(res.message).toMatch(/ya está activo/);
+  });
 });
