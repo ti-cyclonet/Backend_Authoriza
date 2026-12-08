@@ -5,10 +5,11 @@ import { createHash, randomBytes } from 'crypto';
 import { User } from './entities/user.entity';
 import { UsersService } from './users.service';
 import { MailService } from '../mail/mail.service';
+import { inoutLoginUrl } from '../common/app-urls';
 
 /** Apps con pantalla de "restablecer contraseña" (el enlace del correo va a la suya). */
 const APP_LOGIN_URLS: Record<string, () => string> = {
-  inout: () => process.env.INOUT_LOGIN_URL || 'http://localhost:4201/login',
+  inout: () => inoutLoginUrl(),
   factonet: () => process.env.FACTONET_LOGIN_URL || 'http://localhost:4202/login',
   // Sin AUTHORIZA_LOGIN_URL: en producción (las otras URLs apuntan a cyclonet.com.co) va a auth.cyclonet.com.co
   authoriza: () => process.env.AUTHORIZA_LOGIN_URL

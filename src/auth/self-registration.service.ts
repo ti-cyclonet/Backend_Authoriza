@@ -33,6 +33,7 @@ import { SelfRegisterDto, VerifyRegistrationDto } from './dto/self-register.dto'
 import { ConsentsService, ConsentInput, RequestMeta } from '../consents/consents.service';
 import { AppRegistrationInput, BASE_APPS, BaseApp } from './base-apps';
 import { usageAccessState, findUsageContract, createUsageContract, linkUsageRoles } from './usage-contracts';
+import { inoutLoginUrl } from '../common/app-urls';
 
 
 /** Firma del cliente tomada de la aceptación de Términos + Habeas Data al contratar. */
@@ -47,7 +48,7 @@ interface ClientSignature {
 export function appTarget(contract: { package?: { targetApplication?: string | null } | null } | null): { name: string; loginUrl: string } {
   const app = String(contract?.package?.targetApplication || '').toLowerCase();
   if (app === 'factonet') return { name: 'FactoNet', loginUrl: process.env.FACTONET_LOGIN_URL || 'https://billing.cyclonet.com.co/login' };
-  return { name: 'InOut', loginUrl: process.env.INOUT_LOGIN_URL || 'http://localhost:4201/login' };
+  return { name: 'InOut', loginUrl: inoutLoginUrl() };
 }
 
 @Injectable()
