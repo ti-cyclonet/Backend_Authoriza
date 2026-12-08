@@ -324,7 +324,7 @@ export class AuthController {
       ${result.data?.endDate ? `<p><strong>Válido hasta:</strong> ${new Date(result.data.endDate).toLocaleDateString('es-CO')}</p>` : ''}
       <p><strong>Contraseña temporal:</strong> <code>1234567890</code></p>
     </div>
-    <a href="${result.loginUrl || 'https://inout.cyclonet.com.co'}" class="btn">Ir a ${result.appName || 'InOut'} →</a>
+    <a href="${result.loginUrl || 'https://app.cyclonet.com.co/login'}" class="btn">Ir a ${result.appName || 'InOut'} →</a>
     ` : isPending ? `
     <p>${result.message}</p>
     <div class="info-box">

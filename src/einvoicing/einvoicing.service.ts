@@ -16,6 +16,7 @@ import { einvoicingIncome, lastMonths } from './einvoicing-income';
 import { ContractService } from '../contract/contract.service';
 import { Invoice, InvoiceStatus } from '../invoices/entities/invoice.entity';
 import { buyerFromUser, linesFromInvoice } from './cyclonet-invoices';
+import { inoutLoginUrl } from '../common/app-urls';
 
 /** Reintentos de documentos en contingencia: 1 min, 5 min, 15 min, 1 h y luego cada 6 h. */
 const BACKOFF_MIN = [1, 5, 15, 60, 360];
@@ -490,7 +491,7 @@ export class EinvoicingService {
       [tenantId],
     ).catch(() => []);
     const r = rows[0] || {};
-    const inout = (process.env.INOUT_LOGIN_URL || 'https://app.cyclonet.com.co/login').replace(/\/login\/?$/, '');
+    const inout = inoutLoginUrl('https://app.cyclonet.com.co/login').replace(/\/login\/?$/, '');
     const authoriza = (process.env.AUTHORIZA_LOGIN_URL || 'https://auth.cyclonet.com.co/login').replace(/\/login\/?$/, '');
     return {
       businessName: r.business || [r.first, r.last].filter(Boolean).join(' ') || r.email || 'Negocio',
