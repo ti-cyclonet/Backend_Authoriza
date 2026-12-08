@@ -130,6 +130,21 @@ export class CloudinaryService {
     await cloudinary.uploader.destroy(publicId, { resource_type: 'raw' });
   }
 
+  /**
+   * URL firmada para leer un PDF de contrato desde el servidor. La cuenta de
+   * Cloudinary bloquea la entrega pública de PDF (responde 401 "deny or ACL
+   * failure"), así que se descarga por la API con la firma de la cuenta.
+   * Si la URL no es de Cloudinary, se devuelve tal cual.
+   */
+  pdfFetchUrl(url: string): string {
+    const match = url.match(/\/raw\/upload\/(?:v\d+\/)?([^?#]+)$/);
+    if (!match) return url;
+    return cloudinary.utils.private_download_url(decodeURIComponent(match[1]), '', {
+      resource_type: 'raw',
+      type: 'upload',
+    });
+  }
+
   private extractPublicId(url: string): string | null {
     const prefix = this.folderPrefix ? `${this.folderPrefix}/` : '';
     const pattern = new RegExp(`\\/${prefix.replace(/\//g, '\\/')}?applications\\/([^/.]+)\\.(jpg|png|jpeg|gif|webp)`);

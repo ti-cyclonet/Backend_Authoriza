@@ -64,7 +64,7 @@ export class ContractController {
     }
 
     // Fetch PDF from Cloudinary and stream it
-    const response = await fetch(contract.pdfUrl);
+    const response = await fetch(this.contractService.pdfFetchUrl(contract.pdfUrl));
     if (!response.ok) {
       res.status(502).json({ message: 'Could not fetch PDF from storage' });
       return;
