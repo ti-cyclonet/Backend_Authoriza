@@ -56,6 +56,13 @@ export class Contract {
   @Column({ type: 'int', default: 0 })
   freeMonthsCredit: number;
 
+  // Descuento (%) para la PRÓXIMA factura que haya que pagar (Kiri: 10% por
+  // cada amigo activo que invita quien ya paga, hasta 50%). Vale sobre un mes
+  // del plan aunque la factura sea semestral o anual. Lo suma solo el backend
+  // de Kiri (x-internal-key) y se borra al usarse.
+  @Column('decimal', { precision: 5, scale: 2, nullable: true })
+  nextInvoiceDiscountPct?: number | null;
+
   @Column({
     type: 'enum',
     enum: PaymentMode,

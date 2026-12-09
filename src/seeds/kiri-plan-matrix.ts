@@ -41,6 +41,8 @@ export const KIRI_PLAN_VARIABLES: VarDef[] = [
   { variableName: 'socialConnections', displayName: 'Conexiones sociales', limitType: 'feature', valores: { FREE: 1, PLUS: 1, PRO: 1 } },
   { variableName: 'advancedReports', displayName: 'Reportes en PDF', limitType: 'feature', valores: { FREE: 0, PLUS: 1, PRO: 1 } },
   // Colores exclusivos del árbol: Aurora con PLUS, también Diamante con PRO
+  { variableName: 'resumenSemanalCoach', displayName: 'Kiri Coach te escribe cada semana', limitType: 'feature', valores: { FREE: 0, PLUS: 1, PRO: 1 } },
+  { variableName: 'cofreMensual', displayName: 'Cofre mensual del suscriptor', limitType: 'feature', valores: { FREE: 0, PLUS: 1, PRO: 1 } },
   { variableName: 'jardinExclusivo', displayName: 'Color exclusivo para tu Árbol Kiri', limitType: 'feature', valores: { FREE: 0, PLUS: 1, PRO: 1 } },
   { variableName: 'debtStrategies', displayName: 'Estrategias de deuda (Bola de nieve / Avalancha)', limitType: 'feature', valores: { FREE: 0, PLUS: 1, PRO: 1 } },
   { variableName: 'p2pLoans', displayName: 'Préstamos entre usuarios', limitType: 'feature', valores: { FREE: 0, PLUS: 1, PRO: 1 } },
@@ -69,6 +71,7 @@ export const KIRI_PLAN_VARIABLES: VarDef[] = [
   { variableName: 'iaMensajesMes', displayName: 'mensajes con Kiri Coach al mes', limitType: 'quantity', valores: { FREE: 5, PLUS: 150, PRO: 500 } },
   { variableName: 'iaDictadosMes', displayName: 'dictados por voz al mes', limitType: 'quantity', valores: { FREE: 5, PLUS: 100, PRO: 300 } },
   { variableName: 'iaEscaneosMes', displayName: 'escaneos de recibos al mes', limitType: 'quantity', valores: { FREE: 3, PLUS: 30, PRO: 100 } },
+  { variableName: 'capullosSemana', displayName: 'capullos por semana para salvar tu racha', limitType: 'quantity', valores: { FREE: 0, PLUS: 1, PRO: 2 } },
 ];
 
 /** Precios en COP: mensual y anual (el anual trae unos 2 meses gratis). */

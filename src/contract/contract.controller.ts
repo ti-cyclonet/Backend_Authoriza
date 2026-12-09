@@ -183,6 +183,20 @@ export class ContractController {
   }
 
   /**
+   * Interno (x-internal-key): descuento (%) en la próxima factura del contrato
+   * pago del tenant (Kiri: 10% por amigo activo, hasta 50%).
+   */
+  @Public()
+  @UseGuards(InternalKeyGuard)
+  @Post('tenant/:tenantId/invoice-discount')
+  addNextInvoiceDiscount(
+    @Param('tenantId') tenantId: string,
+    @Body() body: { pct: number; maxPct?: number; application?: string },
+  ) {
+    return this.contractService.addNextInvoiceDiscount(tenantId, body?.application || 'Kiri', body?.pct, body?.maxPct);
+  }
+
+  /**
    * Contrato de una cuenta. Público porque la tienda de InOut
    * (marketplace/:tenantId) lo pide sin sesión para mostrar el sector y el
    * contacto del negocio. Solo la propia cuenta, administración y los otros
