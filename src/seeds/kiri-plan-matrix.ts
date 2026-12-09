@@ -1,5 +1,8 @@
 /**
- * Planes de Kiri Finance — qué incluye cada uno (FREE, PLUS y PRO).
+ * Planes de Kiri Finance — qué incluye cada uno (BÁSICO, PLUS y PRO).
+ * Desde 2026-12-10 no hay plan gratis: la fila 'FREE' es KIRI BÁSICO (pago,
+ * 4.900/mes), que toda cuenta prueba 30 días en Kiri. El paquete "KIRI FREE"
+ * sigue existiendo solo como la cuenta base que se crea al registrarse.
  *
  * Única definición en Authoriza: la usan kiri-packages.seed (los 3 paquetes)
  * y cyclon-plus-package.seed (el paquete maestro trae Kiri como PRO).
@@ -55,28 +58,29 @@ export const KIRI_PLAN_VARIABLES: VarDef[] = [
   { variableName: 'exclusiveBadges', displayName: 'Insignias exclusivas', limitType: 'feature', valores: { FREE: 0, PLUS: 0, PRO: 1 } },
   { variableName: 'prioritySupport', displayName: 'Soporte prioritario', limitType: 'feature', valores: { FREE: 0, PLUS: 0, PRO: 1 } },
   // ── Cantidades ──
-  { variableName: 'nCategorias', displayName: 'categorías de presupuesto', limitType: 'quantity', valores: { FREE: 3, PLUS: 20, PRO: U } },
+  { variableName: 'nCategorias', displayName: 'categorías de presupuesto', limitType: 'quantity', valores: { FREE: 5, PLUS: 20, PRO: U } },
   // Desde 2026-11: en FREE no se limita lo que debes pagar (deudas y gastos fijos), así el
   // "si pagas tus obligaciones te quedan" y el plan semanal salen bien desde el primer día.
   { variableName: 'nDeudas', displayName: 'deudas', limitType: 'quantity', valores: { FREE: U, PLUS: U, PRO: U } },
   { variableName: 'nGastosFijos', displayName: 'gastos fijos', limitType: 'quantity', valores: { FREE: U, PLUS: U, PRO: U } },
-  { variableName: 'nBolsillos', displayName: 'bolsillos de ahorro', limitType: 'quantity', valores: { FREE: 2, PLUS: 10, PRO: U } },
+  { variableName: 'nBolsillos', displayName: 'bolsillos de ahorro', limitType: 'quantity', valores: { FREE: 3, PLUS: 10, PRO: U } },
   { variableName: 'nMeDeben', displayName: 'registros de "Me deben"', limitType: 'quantity', valores: { FREE: 1, PLUS: U, PRO: U } },
   { variableName: 'nIngresosExtra', displayName: 'ingresos extra', limitType: 'quantity', valores: { FREE: 2, PLUS: U, PRO: U } },
-  { variableName: 'nConexiones', displayName: 'conexiones en Social', limitType: 'quantity', valores: { FREE: 2, PLUS: 20, PRO: U } },
+  { variableName: 'nConexiones', displayName: 'conexiones en Social', limitType: 'quantity', valores: { FREE: 5, PLUS: 20, PRO: U } },
   { variableName: 'nBolsillosCompartidos', displayName: 'bolsillos compartidos', limitType: 'quantity', valores: { FREE: 0, PLUS: 3, PRO: U } },
   { variableName: 'nPrestamos', displayName: 'préstamos entre usuarios', limitType: 'quantity', valores: { FREE: 0, PLUS: U, PRO: U } },
   { variableName: 'mesesProyeccion', displayName: 'meses de proyección', limitType: 'quantity', valores: { FREE: 0, PLUS: 24, PRO: 24 } },
-  { variableName: 'mesesHistorial', displayName: 'meses de historial en Balance', limitType: 'quantity', valores: { FREE: 1, PLUS: 24, PRO: U } },
-  { variableName: 'iaMensajesMes', displayName: 'mensajes con Kiri Coach al mes', limitType: 'quantity', valores: { FREE: 5, PLUS: 150, PRO: 500 } },
-  { variableName: 'iaDictadosMes', displayName: 'dictados por voz al mes', limitType: 'quantity', valores: { FREE: 5, PLUS: 100, PRO: 300 } },
-  { variableName: 'iaEscaneosMes', displayName: 'escaneos de recibos al mes', limitType: 'quantity', valores: { FREE: 3, PLUS: 30, PRO: 100 } },
+  { variableName: 'mesesHistorial', displayName: 'meses de historial en Balance', limitType: 'quantity', valores: { FREE: 3, PLUS: 24, PRO: U } },
+  { variableName: 'iaMensajesMes', displayName: 'mensajes con Kiri Coach al mes', limitType: 'quantity', valores: { FREE: 30, PLUS: 150, PRO: 500 } },
+  { variableName: 'iaDictadosMes', displayName: 'dictados por voz al mes', limitType: 'quantity', valores: { FREE: 20, PLUS: 100, PRO: 300 } },
+  { variableName: 'iaEscaneosMes', displayName: 'escaneos de recibos al mes', limitType: 'quantity', valores: { FREE: 10, PLUS: 30, PRO: 100 } },
   { variableName: 'capullosSemana', displayName: 'capullos por semana para salvar tu racha', limitType: 'quantity', valores: { FREE: 0, PLUS: 1, PRO: 2 } },
 ];
 
 /** Precios en COP: mensual y anual (el anual trae unos 2 meses gratis). */
 export const KIRI_PLAN_PRECIOS: Record<PlanKiri, { mensual: number; anual: number }> = {
-  FREE: { mensual: 0, anual: 0 },
+  // KIRI BÁSICO (la fila FREE de la matriz); el paquete base "KIRI FREE" vale 0
+  FREE: { mensual: 4900, anual: 49000 },
   PLUS: { mensual: 14900, anual: 139000 },
   PRO: { mensual: 24900, anual: 229000 },
 };

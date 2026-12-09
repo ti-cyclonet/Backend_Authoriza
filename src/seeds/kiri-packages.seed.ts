@@ -8,8 +8,11 @@ import { EntityCode } from '../entity-codes/entities/entity-code.entity';
 import { KIRI_PLAN_PRECIOS, PlanKiri, variablesDelPlan } from './kiri-plan-matrix';
 
 /**
- * Paquetes de Kiri Finance: KIRI FREE, KIRI PLUS y KIRI PRO.
- * Lo que incluye cada uno está en kiri-plan-matrix.ts.
+ * Paquetes de Kiri Finance: KIRI BÁSICO, KIRI PLUS y KIRI PRO (los que se
+ * venden) y KIRI FREE, la cuenta base no facturable que Authoriza crea al
+ * registrarse (ya no se muestra: desde 2026-12-10 no hay plan gratis; el
+ * Básico se prueba 30 días en Kiri). Lo que incluye cada uno está en
+ * kiri-plan-matrix.ts.
  *
  * Idempotente (corre en cada arranque):
  * - Crea el paquete si no existe.
@@ -33,6 +36,10 @@ interface DefPaquete {
   badge: string | null;
   ctaLabel: string;
   rol: 'userKiri' | 'adminKiri';
+  /** Precio propio (si no, el del plan en KIRI_PLAN_PRECIOS) */
+  precio?: { mensual: number; anual: number };
+  /** Se muestra en la landing y en Mi plan (se sincroniza en cada arranque) */
+  showInLanding: boolean;
 }
 
 const PAQUETES: DefPaquete[] = [
@@ -43,11 +50,27 @@ const PAQUETES: DefPaquete[] = [
     description: 'Para empezar: organiza tu quincena gratis. Gastos, ingresos, deudas y gastos fijos sin límite, cuánto puedes gastar cada semana, tu Árbol Kiri y su tienda. Al registrarte pruebas KIRI PLUS 14 días.',
     descripcionesViejas: ['Gestión básica de tus finanzas personales. Controla ingresos, deudas y gastos fijos con distribución inteligente de presupuesto.', 'Empieza a ordenar tu plata: registra tus gastos e ingresos sin límite, controla tus deudas y gastos fijos, ahorra en bolsillos y haz crecer tu Árbol Kiri.'],
     preciosViejos: [],
-    displayOrder: 1,
+    displayOrder: 0,
     isHighlighted: false,
     badge: null,
     ctaLabel: 'Comenzar gratis',
     rol: 'userKiri',
+    // Cuenta base del registro: no se vende ni se muestra
+    precio: { mensual: 0, anual: 0 },
+    showInLanding: false,
+  },
+  {
+    plan: 'FREE',
+    name: 'KIRI BÁSICO',
+    description: 'Para empezar: organiza tu quincena. Gastos, ingresos, deudas y gastos fijos sin límite, cuánto puedes gastar cada semana, tu Árbol Kiri y su tienda, 3 meses de historial y Kiri Coach con 30 mensajes al mes. Pruébalo 30 días gratis, sin tarjeta.',
+    descripcionesViejas: [],
+    preciosViejos: [],
+    displayOrder: 1,
+    isHighlighted: false,
+    badge: '30 días gratis',
+    ctaLabel: 'Empieza 30 días gratis',
+    rol: 'adminKiri',
+    showInLanding: true,
   },
   {
     plan: 'PLUS',
@@ -62,6 +85,7 @@ const PAQUETES: DefPaquete[] = [
     badge: 'Más popular',
     ctaLabel: 'Elegir Plan',
     rol: 'adminKiri',
+    showInLanding: true,
   },
   {
     plan: 'PRO',
@@ -80,6 +104,7 @@ const PAQUETES: DefPaquete[] = [
     badge: 'Para el hogar',
     ctaLabel: 'Elegir Plan',
     rol: 'adminKiri',
+    showInLanding: true,
   },
 ];
 
@@ -92,7 +117,7 @@ export default class KiriPackagesSeed {
     const entityCodeService = new EntityCodeService(dataSource.getRepository(EntityCode));
 
     for (const def of PAQUETES) {
-      const precio = KIRI_PLAN_PRECIOS[def.plan];
+      const precio = def.precio ?? KIRI_PLAN_PRECIOS[def.plan];
       let pkg = await packageRepo.findOne({ where: { name: def.name } });
 
       if (!pkg) {
@@ -104,7 +129,7 @@ export default class KiriPackagesSeed {
           price: precio.mensual,
           annualPrice: precio.anual || null,
           isBillable: precio.mensual > 0,
-          showInLanding: true,
+          showInLanding: def.showInLanding,
           displayOrder: def.displayOrder,
           isHighlighted: def.isHighlighted,
           badge: def.badge,
@@ -123,6 +148,7 @@ export default class KiriPackagesSeed {
         }
         if (pkg.badge == null && def.badge) { pkg.badge = def.badge; cambio = true; }
         if (pkg.displayOrder !== def.displayOrder) { pkg.displayOrder = def.displayOrder; cambio = true; }
+        if (pkg.showInLanding !== def.showInLanding) { pkg.showInLanding = def.showInLanding; cambio = true; }
         if (cambio) {
           await packageRepo.save(pkg);
           console.log(`🔄 Paquete ${def.name} actualizado (precio ${pkg.price}, anual ${pkg.annualPrice})`);
