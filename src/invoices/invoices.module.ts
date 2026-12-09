@@ -21,17 +21,20 @@ import { InvoiceNumbering } from './numbering/invoice-numbering.entity';
 import { InvoiceNumberingService } from './numbering/invoice-numbering.service';
 import { InvoiceNumberingController } from './numbering/invoice-numbering.controller';
 import { InternalOrAdminGuard } from '../notifications/guards/internal-or-admin.guard';
+import { StorePurchase } from './store/store-purchase.entity';
+import { StorePurchasesService } from './store/store-purchases.service';
+import { StorePurchasesController } from './store/store-purchases.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Invoice, InvoiceNumbering, Contract, GlobalParametersPeriods, GlobalParametersForInvoices, UserDependency, User]),
+    TypeOrmModule.forFeature([Invoice, InvoiceNumbering, StorePurchase, Contract, GlobalParametersPeriods, GlobalParametersForInvoices, UserDependency, User]),
     EntityCodesModule,
     NotificationsModule,
     CloudinaryModule,
     JwtModule.register({ secret: jwtConstants.secret }),
   ],
-  controllers: [InvoicesController, PublicInvoicesController, InvoiceNumberingController],
-  providers: [InvoicesService, InvoiceNumberingService, InvoiceGeneratorService, InvoiceSweepService, InvoiceLifecycleCron, InternalOrAdminGuard],
+  controllers: [InvoicesController, PublicInvoicesController, InvoiceNumberingController, StorePurchasesController],
+  providers: [InvoicesService, StorePurchasesService, InvoiceNumberingService, InvoiceGeneratorService, InvoiceSweepService, InvoiceLifecycleCron, InternalOrAdminGuard],
   // JwtModule + guard exportados para SweepModule (mismo control de acceso)
   exports: [InvoicesService, InvoiceGeneratorService, InvoiceSweepService, JwtModule, InternalOrAdminGuard]
 })
