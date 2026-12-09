@@ -384,6 +384,9 @@ export class ContractService {
         'package.configurations',
         'package.configurations.rol',
       ],
+      // Lo último que se modificó va primero; el id desempata para que la
+      // paginación no repita ni salte contratos con la misma fecha.
+      order: { updatedAt: 'DESC', id: 'ASC' },
     });
 
     return { data: contracts, total, limit, offset, totalPages: Math.ceil(total / limit) };
