@@ -494,6 +494,11 @@ export class InvoicesService {
   async updateStatus(id: number, status: string): Promise<Invoice> {
     const invoice = await this.findOne(id);
     const previousStatus = invoice.status;
+    // Una factura pagada queda cerrada: su pago ya se confirmó (y se contabilizó).
+    // Si el pago estaba mal, se rechaza el pago, no se cambia el estado a mano.
+    if (previousStatus === InvoiceStatus.PAID && status !== InvoiceStatus.PAID) {
+      throw new BadRequestException('La factura ya está pagada: su estado no se puede cambiar.');
+    }
     await this.invoiceRepository.update(id, { status: status as InvoiceStatus });
     
     // Send notification when invoice changes from Unconfirmed to Issued
