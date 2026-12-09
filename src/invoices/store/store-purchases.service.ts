@@ -53,6 +53,9 @@ function corto(v: unknown, max: number): string | null {
  * Compras con la tienda del celular (App Store / Google Play). Solo las
  * registra un backend del ecosistema (x-internal-key); el administrador de
  * Authoriza las consulta. No generan facturas: Apple o Google ya facturan.
+ *
+ * Solo se llevan las suscripciones a los planes: las monedas de Kiri ya no se
+ * venden con dinero, así que un consumible que llegue se omite.
  */
 @Injectable()
 export class StorePurchasesService {
@@ -66,12 +69,13 @@ export class StorePurchasesService {
     if (!input.application || !ev?.type) throw new BadRequestException('Faltan la aplicación o el tipo de evento.');
     const application = corto(input.application, 30)!;
     const type = String(ev.type).toUpperCase();
+    if (ev.kind === 'consumable') return { ok: true, action: 'ignored' };
 
     if (COBROS.has(type)) {
       const transactionId = corto(ev.transactionId, 120);
       const productId = corto(ev.productId, 80);
       if (!transactionId || !productId) throw new BadRequestException('Falta el id del cobro o del producto.');
-      const kind = ev.kind === 'consumable' ? 'consumable' : 'subscription';
+      const kind = 'subscription' as const;
       const original = corto(ev.originalTransactionId, 120);
       const datos: Partial<StorePurchase> = {
         userId: input.tenantId,

@@ -72,10 +72,11 @@ describe('StorePurchasesService', () => {
     expect(filas[0].status).toBe('paid');
   });
 
-  it('las monedas son consumibles y no tienen renovación', async () => {
+  it('las monedas ya no se venden: un consumible se omite', async () => {
     const { service, filas } = armar();
-    await service.registerEvent(compra({ type: 'NON_RENEWING_PURCHASE', productId: 'kiri_monedas_600', kind: 'consumable', transactionId: 'm1', originalTransactionId: null, price: 4900 }));
-    expect(filas[0]).toMatchObject({ kind: 'consumable', renewal: null });
+    const r = await service.registerEvent(compra({ type: 'NON_RENEWING_PURCHASE', productId: 'kiri_monedas_600', kind: 'consumable', transactionId: 'm1', originalTransactionId: null, price: 4900 }));
+    expect(r.action).toBe('ignored');
+    expect(filas).toHaveLength(0);
   });
 
   it('rechaza un tenant inválido y omite eventos de cobros desconocidos', async () => {
