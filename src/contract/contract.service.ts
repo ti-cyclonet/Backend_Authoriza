@@ -1365,6 +1365,32 @@ export class ContractService {
   }
 
   /**
+   * Suma un descuento (%) a la próxima factura del contrato PAGO del propio
+   * tenant (Kiri: 10% por cada amigo activo, hasta `maxPct`, 50% por defecto).
+   * Mismas reglas que addFreeMonths. Si ya está en el tope → applied: false.
+   */
+  async addNextInvoiceDiscount(tenantId: string, application: string, pct: number, maxPct = 50) {
+    const suma = Math.max(1, Math.min(100, Math.floor(Number(pct) || 0)));
+    const tope = Math.max(1, Math.min(100, Math.floor(Number(maxPct) || 50)));
+    let limits: any;
+    try {
+      limits = await this.findTenantLimits(tenantId, application);
+    } catch (err) {
+      if (err instanceof NotFoundException) return { applied: false, reason: 'sin_contrato' };
+      throw err;
+    }
+    const contract = await this.contractRepository.findOne({ where: { id: limits.contractId } });
+    if (!contract || contract.user?.id !== tenantId) return { applied: false, reason: 'contrato_ajeno' };
+    if (!limits.isBillable || !(Number(contract.value) > 0)) return { applied: false, reason: 'sin_plan_pago' };
+    const actual = Number(contract.nextInvoiceDiscountPct ?? 0);
+    if (actual >= tope) return { applied: false, reason: 'tope', nextInvoiceDiscountPct: actual };
+    const nuevo = Math.min(tope, actual + suma);
+    await this.contractRepository.update(contract.id, { nextInvoiceDiscountPct: nuevo });
+    this.logger.log(`Next-invoice discount ${actual}% → ${nuevo}% on contract ${contract.id} (${application})`);
+    return { applied: true, contractId: contract.id, packageName: limits.packageName, nextInvoiceDiscountPct: nuevo, added: nuevo - actual };
+  }
+
+  /**
    * Costo mensual del plan de una app para el tenant (lo usa InOut para incluir
    * su suscripción en el costeo, si el negocio lo decide). Mismo contrato que
    * gobierna los límites. contract.value es el valor ANUAL (precio × 12 o el

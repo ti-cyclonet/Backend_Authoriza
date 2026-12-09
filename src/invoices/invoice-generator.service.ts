@@ -241,6 +241,20 @@ export class InvoiceGeneratorService {
       this.logger.log(`Free months credit ${usados}/${mesesDeLaFactura} on contract ${contract.id}: ${antes} → ${calculatedValue} (quedan ${credito - usados})`);
     }
 
+    // Descuento de la próxima factura (Kiri: 10% por amigo activo, hasta 50%).
+    // Es sobre UN mes del plan: en una factura semestral o anual se descuenta
+    // la parte de un mes. Si los meses gratis ya la dejaron en $0, se guarda
+    // para la siguiente.
+    const proximaPct = Math.min(100, Number(contract.nextInvoiceDiscountPct ?? 0));
+    if (proximaPct > 0 && calculatedValue > 0) {
+      const mesesDeLaFactura = contract.mode === PaymentMode.ANNUAL ? 12 : contract.mode === PaymentMode.SEMIANNUAL ? 6 : 1;
+      const antes = calculatedValue;
+      calculatedValue = Math.max(0, Math.round((calculatedValue - (calculatedValue / mesesDeLaFactura) * (proximaPct / 100)) * 100) / 100);
+      cubiertaPorCredito = calculatedValue <= 0;
+      await this.contractRepository.update(contract.id, { nextInvoiceDiscountPct: null });
+      this.logger.log(`Next-invoice discount ${proximaPct}% (of one month) on contract ${contract.id}: ${antes} → ${calculatedValue}`);
+    }
+
     // Complementos del contrato (p. ej. facturación electrónica): valor mensual
     // y documentos por encima de los incluidos el mes anterior. Suman al valor
     // base (llevan IVA como el resto del servicio) y quedan detallados.
