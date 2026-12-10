@@ -4,8 +4,12 @@
  * ligado a él, usa la app completa y paga comisión desde el primer trabajo.
  *
  * Shotra le habla al usuario de tú; Magenta, siempre de usted (ver su guía de marca).
+ *
+ * Kotiza (cotizador para negocios) usa el mismo acceso base: contrato de uso de
+ * valor 0 con userKotiza ligado a él. Sus planes, cuando existan, se facturan
+ * ligados a ese contrato y se pagan en FactoNet. Le habla al usuario de tú.
  */
-export type BaseApp = 'Shotra' | 'Magenta';
+export type BaseApp = 'Shotra' | 'Magenta' | 'Kotiza';
 
 export interface AppRegistrationInput {
   email: string;
@@ -112,6 +116,35 @@ export const BASE_APPS: Record<BaseApp, BaseAppConfig> = {
       activated: 'Se activó Magenta en su cuenta CycloNet.',
       accountInactive: 'Su cuenta CycloNet no está activa. Escríbanos para revisarla.',
       blocked: 'Su acceso a Magenta está suspendido. Escríbanos para revisarlo.',
+    },
+  },
+  Kotiza: {
+    baseRole: 'userKotiza',
+    usagePackage: 'KOTIZA BASE',
+    legacyFreePackage: null,
+    verificationTemplate: 'KOTIZA_VERIFICATION',
+    verifyPath: 'verify-kotiza',
+    registerSource: 'KOTIZA_REGISTER',
+    activateSource: 'KOTIZA_ACTIVATE',
+    text: {
+      required: 'Nombre, apellido, teléfono, correo y contraseña son obligatorios.',
+      underage: 'Debes ser mayor de 18 años para registrarte en Kotiza.',
+      accountExists: 'Ya existe una cuenta CycloNet con este correo. Inicia sesión en Kotiza con esa contraseña para activar tu acceso.',
+      pendingResent: 'Ya tienes una cuenta pendiente de verificar. Te reenviamos el correo.',
+      enabledExisting: 'Tu cuenta ya está verificada. Se habilitó el acceso a Kotiza.',
+      documentTaken: (type, number) => `El documento ${type} ${number} ya está registrado.`,
+      registered: 'Registro exitoso. Revisa tu correo para verificar tu cuenta.',
+      userNotFound: 'Usuario no encontrado.',
+      badCode: 'El código de verificación no es válido.',
+      expiredCode: 'El código venció. Solicita uno nuevo.',
+      verified: '¡Cuenta verificada! Ya puedes entrar a Kotiza.',
+      verifiedButBlocked: 'Cuenta verificada, pero tu acceso a Kotiza está suspendido. Escríbenos para revisarlo.',
+      credentialsRequired: 'El correo y la contraseña son obligatorios.',
+      badCredentials: 'Correo o contraseña incorrectos.',
+      verifyFirst: 'Primero verifica tu correo: te enviamos un enlace cuando creaste tu cuenta.',
+      activated: 'Se activó Kotiza en tu cuenta CycloNet.',
+      accountInactive: 'Tu cuenta CycloNet no está activa. Escríbenos para revisarla.',
+      blocked: 'Tu acceso a Kotiza está suspendido. Escríbenos para revisarlo.',
     },
   },
 };
