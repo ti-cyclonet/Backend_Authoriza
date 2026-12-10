@@ -2080,21 +2080,42 @@ export class SelfRegistrationService {
     }
     this.consentsService.assertAccepted(data);
 
-    const user = await this.userRepository.findOne({ where: { strUserName: data.email } });
+    const user = await this.userRepository.findOne({
+      where: { strUserName: data.email },
+      relations: ['basicData', 'basicData.naturalPersonData'],
+    });
     // Mismo mensaje para correo inexistente y contraseña errada (no revela cuentas)
     const passwordOk = !!user?.strPassword && (await bcrypt.compare(data.password, user.strPassword));
     if (!user || !passwordOk) {
       throw new UnauthorizedException(t.badCredentials);
     }
-    if (!user.isVerified) {
-      throw new BadRequestException(t.verifyFirst);
-    }
     this.assertAccountActive(user, app);
     await this.assertBaseAppNotBlocked(app, user.id);
 
-    await this.consentsService.record({
+    const recordConsents = () => this.consentsService.record({
       userId: user.id, email: data.email, tenantId: null, application: app, source: cfg.activateSource, consents: data, meta,
     });
+
+    // Sin verificar (p. ej. una cuenta creada por un administrador o un
+    // enlace que venció): se manda un enlace nuevo. Antes solo se respondía
+    // "verifica tu correo" y la persona quedaba sin forma de recibirlo.
+    // El acceso a la app lo da la verificación (verifyBaseAppUser).
+    // Responde 400 con código (no 200): Shotra y Magenta ingresan apenas la
+    // activación sale bien, y así muestran el aviso en vez de un error de ingreso.
+    if (!user.isVerified) {
+      const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+      const verificationExpires = new Date();
+      verificationExpires.setHours(verificationExpires.getHours() + 24);
+      user.verificationCode = verificationCode;
+      user.verificationExpires = verificationExpires;
+      await this.userRepository.save(user);
+      await recordConsents();
+      const firstName = user.basicData?.naturalPersonData?.firstName || '';
+      await this.sendBaseAppVerificationEmail(app, user.strUserName, firstName, verificationCode);
+      throw new BadRequestException({ code: 'VERIFICATION_RESENT', message: t.verificationResent });
+    }
+
+    await recordConsents();
     await this.ensureBaseAppAccess(app, user.id);
     return { success: true, message: t.activated };
   }

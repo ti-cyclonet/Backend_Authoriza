@@ -52,7 +52,8 @@ interface BaseAppConfig {
     verifiedButBlocked: string;
     credentialsRequired: string;
     badCredentials: string;
-    verifyFirst: string;
+    /** Activación con la cuenta sin verificar: se reenvió el enlace. */
+    verificationResent: string;
     activated: string;
     accountInactive: string;
     blocked: string;
@@ -83,7 +84,7 @@ export const BASE_APPS: Record<BaseApp, BaseAppConfig> = {
       verifiedButBlocked: 'Cuenta verificada, pero tu acceso a Shotra está suspendido. Escríbenos para revisarlo.',
       credentialsRequired: 'Correo y contraseña son obligatorios.',
       badCredentials: 'Correo o contraseña incorrectos.',
-      verifyFirst: 'Primero verifica tu correo: te enviamos un código cuando creaste tu cuenta.',
+      verificationResent: 'Tu correo aún no está verificado. Te enviamos un enlace nuevo: ábrelo y vuelve a ingresar.',
       activated: 'Se activó Shotra en tu cuenta CycloNet.',
       accountInactive: 'Tu cuenta CycloNet no está activa. Escríbenos para revisarla.',
       blocked: 'Tu acceso a Shotra está suspendido. Escríbenos para revisarlo.',
@@ -112,7 +113,7 @@ export const BASE_APPS: Record<BaseApp, BaseAppConfig> = {
       verifiedButBlocked: 'Cuenta verificada, pero su acceso a Magenta está suspendido. Escríbanos para revisarlo.',
       credentialsRequired: 'El correo y la contraseña son obligatorios.',
       badCredentials: 'Correo o contraseña incorrectos.',
-      verifyFirst: 'Primero verifique su correo: le enviamos un código cuando creó su cuenta.',
+      verificationResent: 'Su correo aún no está verificado. Le enviamos un enlace nuevo: ábralo y vuelva a ingresar.',
       activated: 'Se activó Magenta en su cuenta CycloNet.',
       accountInactive: 'Su cuenta CycloNet no está activa. Escríbanos para revisarla.',
       blocked: 'Su acceso a Magenta está suspendido. Escríbanos para revisarlo.',
@@ -141,7 +142,7 @@ export const BASE_APPS: Record<BaseApp, BaseAppConfig> = {
       verifiedButBlocked: 'Cuenta verificada, pero tu acceso a Kotiza está suspendido. Escríbenos para revisarlo.',
       credentialsRequired: 'El correo y la contraseña son obligatorios.',
       badCredentials: 'Correo o contraseña incorrectos.',
-      verifyFirst: 'Primero verifica tu correo: te enviamos un enlace cuando creaste tu cuenta.',
+      verificationResent: 'Tu correo aún no está verificado. Te enviamos un enlace nuevo: ábrelo y vuelve a ingresar.',
       activated: 'Se activó Kotiza en tu cuenta CycloNet.',
       accountInactive: 'Tu cuenta CycloNet no está activa. Escríbenos para revisarla.',
       blocked: 'Tu acceso a Kotiza está suspendido. Escríbenos para revisarlo.',
