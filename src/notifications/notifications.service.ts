@@ -814,6 +814,48 @@ export class NotificationsService {
       this.logger.log('MAGENTA_VERIFICATION template seeded');
     }
 
+    // KOTIZA verification template (trato de tú; tinta #132D46, cian #08B4D6)
+    const kotizaVerificationTpl = await this.templateRepo.findOne({ where: { code: 'KOTIZA_VERIFICATION' } });
+    if (!kotizaVerificationTpl) {
+      await this.templateRepo.save(
+        this.templateRepo.create({
+          code: 'KOTIZA_VERIFICATION',
+          subject: 'Confirma tu correo - Kotiza',
+          htmlBody: `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#F4F7FB;font-family:'Plus Jakarta Sans','Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:24px auto;background:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 24px 48px -20px rgba(19,45,70,0.28);">
+    <tr>
+      <td style="padding:36px 32px 8px;text-align:center;">
+        <h1 style="color:#132D46;margin:0 0 4px;font-size:30px;font-weight:800;letter-spacing:-0.5px;"><span style="color:#08B4D6;">K</span>otiza</h1>
+        <p style="color:#5B6B80;margin:0;font-size:11px;font-weight:700;letter-spacing:3px;">COTIZADOR INTELIGENTE</p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:28px 36px 32px;">
+        <p style="color:#132D46;line-height:1.7;margin:0 0 12px;font-size:16px;">Hola <strong>{{customerName}}</strong>,</p>
+        <p style="color:#5B6B80;line-height:1.7;margin:0 0 28px;font-size:16px;">Gracias por registrarte en <strong style="color:#132D46;">Kotiza</strong>. Confirma tu correo para activar tu cuenta y empezar a recibir cotizaciones:</p>
+        <div style="text-align:center;margin:32px 0;">
+          <a href="{{verificationUrl}}" style="display:inline-block;background:#132D46;color:#ffffff;text-decoration:none;padding:15px 48px;border-radius:16px;font-size:16px;font-weight:700;">Verificar mi correo</a>
+        </div>
+        <p style="color:#5B6B80;font-size:13px;text-align:center;margin:24px 0 8px;">Este enlace es válido por <strong>24 horas</strong>.</p>
+        <p style="color:#94A3B8;font-size:12px;text-align:center;margin:0;">Si no creaste esta cuenta, puedes ignorar este mensaje.</p>
+      </td>
+    </tr>
+    <tr>
+      <td style="background:#F4F7FB;padding:18px 32px;">
+        <p style="color:#5B6B80;margin:0;font-size:11px;text-align:center;">&copy; {{year}} CycloNet S.A.S. — Kotiza</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
+        }),
+      );
+      this.logger.log('KOTIZA_VERIFICATION template seeded');
+    }
+
     // Código de confirmación de correo para clientes del MarketPlace de InOut
     const marketplaceClientTpl = await this.templateRepo.findOne({ where: { code: 'MARKETPLACE_CLIENT_VERIFICATION' } });
     if (!marketplaceClientTpl) {

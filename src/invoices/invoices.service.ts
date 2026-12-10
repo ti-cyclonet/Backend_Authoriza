@@ -224,6 +224,67 @@ export class InvoicesService {
     };
   }
 
+  /**
+   * Facturas de una app para una cuenta (x-internal-key; hoy Kiri las muestra
+   * con su propio diseño en Mi plan). Solo los datos de la factura, del plan y
+   * el total ya calculado (mismo cálculo que FactoNet y los correos), con el
+   * recargo por mora al día. Sin datos de facturación del cliente.
+   */
+  async findForApplication(tenantId: string, application: string, limit = 24): Promise<any[]> {
+    const app = (application || '').toLowerCase();
+    const invoices = await this.invoiceRepository
+      .createQueryBuilder('invoice')
+      .leftJoinAndSelect('invoice.contract', 'contract')
+      .leftJoinAndSelect('contract.package', 'package')
+      .where('invoice.userId = :tenantId', { tenantId })
+      .andWhere('LOWER(package.targetApplication) = :app', { app })
+      .orderBy('invoice.issueDate', 'DESC')
+      .addOrderBy('invoice.id', 'DESC')
+      .take(Math.min(Math.max(Number(limit) || 24, 1), 60))
+      .getMany();
+
+    const lateFeeConfig = await this.getLateFeeConfig();
+    return invoices.map((raw) => {
+      const inv: any = lateFeeConfig ? this.applyLateFee(raw, lateFeeConfig) : raw;
+      const contract: any = raw.contract;
+      const numbering: any = raw.numbering;
+      return {
+        id: raw.id,
+        code: raw.code || `INV-${String(raw.id).padStart(6, '0')}`,
+        status: raw.status,
+        issueDate: raw.issueDate,
+        expirationDate: raw.expirationDate,
+        paymentDate: raw.paymentDate ?? null,
+        periodStart: raw.periodStart ?? null,
+        periodEnd: raw.periodEnd ?? null,
+        concept: raw.concept ?? null,
+        value: Number(raw.value) || 0,
+        total: totalFactura(inv),
+        paidAmount: raw.paidAmount != null ? Number(raw.paidAmount) : null,
+        charges: Object.entries(inv.globalParameters || {}).map(([code, amount]) => ({
+          code,
+          amount: Number(amount) || 0,
+          operation: inv.operationTypes?.[code] === 'subtract' ? 'subtract' : 'add',
+          percentage: inv.percentages?.[code] != null ? Number(inv.percentages[code]) : null,
+        })),
+        addons: (raw.addonCharges || []).map((a) => ({ label: a.label, amount: Number(a.amount) || 0 })),
+        taxTreatment: raw.taxTreatment ?? null,
+        taxNote: (raw as any).taxNote ?? null,
+        // Con resolución DIAN es factura de venta; si no, cuenta de cobro
+        documentKind: numbering?.resolutionNumber ? 'factura' : 'cuenta_cobro',
+        resolution: numbering?.resolutionNumber
+          ? { number: numbering.resolutionNumber, date: numbering.resolutionDate ?? null, from: numbering.rangeFrom ?? null, to: numbering.rangeTo ?? null, prefix: numbering.prefix ?? null }
+          : null,
+        plan: contract ? {
+          name: contract.package?.name ?? null,
+          mode: contract.mode ?? null,
+          annualValue: Number(contract.value) || 0,
+          contractCode: contract.code ?? null,
+        } : null,
+      };
+    });
+  }
+
   async findByUser(userId: string): Promise<Invoice[]> {
     return await this.invoiceRepository.find({
       where: { userId },

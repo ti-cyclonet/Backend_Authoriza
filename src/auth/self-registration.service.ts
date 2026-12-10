@@ -1831,7 +1831,7 @@ export class SelfRegistrationService {
   }
 
   /**
-   * Registra un usuario de una app de acceso base (Shotra, Magenta) con
+   * Registra un usuario de una app de acceso base (Shotra, Magenta, Kotiza) con
    * verificación por email. Un solo usuario (persona natural). Idempotente por
    * email: si ya existe (por otra aplicación del ecosistema) NO lo recrea y el
    * acceso a la app se habilita con su contraseña (o al verificar).
@@ -1858,6 +1858,18 @@ export class SelfRegistrationService {
 
   activateMagentaForExistingUser(data: { email: string; password: string } & ConsentInput, meta: RequestMeta = {}) {
     return this.activateBaseAppForExistingUser('Magenta', data, meta);
+  }
+
+  registerKotizaUser(data: AppRegistrationInput & ConsentInput, meta: RequestMeta = {}) {
+    return this.registerBaseAppUser('Kotiza', data, meta);
+  }
+
+  verifyKotizaUser(email: string, code: string) {
+    return this.verifyBaseAppUser('Kotiza', email, code);
+  }
+
+  activateKotizaForExistingUser(data: { email: string; password: string } & ConsentInput, meta: RequestMeta = {}) {
+    return this.activateBaseAppForExistingUser('Kotiza', data, meta);
   }
 
   private async registerBaseAppUser(app: BaseApp, data: AppRegistrationInput & ConsentInput, meta: RequestMeta) {

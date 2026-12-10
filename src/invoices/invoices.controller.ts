@@ -55,6 +55,16 @@ export class InvoicesController {
     return this.invoicesService.findByUser(userId);
   }
 
+  /** Facturas de una app para una cuenta (Kiri: vista previa en Mi plan) */
+  @Get('tenant/:tenantId/application/:application')
+  findForApplication(
+    @Param('tenantId') tenantId: string,
+    @Param('application') application: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.invoicesService.findForApplication(tenantId, application, Number(limit) || 24);
+  }
+
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateInvoiceDto: UpdateInvoiceDto) {
     return this.invoicesService.update(+id, updateInvoiceDto);

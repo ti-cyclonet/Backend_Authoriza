@@ -23,6 +23,7 @@ import { seedCustomerParameters } from './seeds/customer-parameters.seed';
 import InoutParametersSeed from './seeds/inout-parameters.seed';
 import CommissionSchemesSeed from './seeds/commission-schemes.seed';
 import MagentaPackagesSeed from './seeds/magenta-packages.seed';
+import KotizaPackagesSeed from './seeds/kotiza-packages.seed';
 import UsageContractsSeed from './seeds/usage-contracts.seed';
 import { NotificationsService } from './notifications/notifications.service';
 
@@ -40,12 +41,14 @@ async function bootstrap() {
       'http://localhost:19006',
       'http://localhost:9002',
       'http://localhost:9100',
+      'http://localhost:9300', // Kotiza
       'http://localhost',
       'http://localhost:80',
       'https://cyclonet.com.co',
       'https://www.cyclonet.com.co',
       'https://kiri.cyclonet.com.co',
       'https://inout.cyclonet.com.co',
+      'https://kotiza.cyclonet.com.co',
     ],
     credentials: true,
   });
@@ -116,10 +119,11 @@ async function bootstrap() {
   await factonetPackagesSeed.run(dataSource);
 
   await new MagentaPackagesSeed().run(dataSource);
+  await new KotizaPackagesSeed().run(dataSource);
 
   // Esquemas de comisión iniciales (después de los paquetes: enlaza SHOTRA y MAGENTA COMISIONES)
   await new CommissionSchemesSeed().run(dataSource);
-  // Contrato de uso de Shotra y Magenta para los usuarios existentes (y retiro de SHOTRA PRO)
+  // Contrato de uso de Shotra, Magenta y Kotiza para los usuarios existentes (y retiro de SHOTRA PRO)
   await new UsageContractsSeed().run(dataSource);
 
   // Seed de plantillas de email

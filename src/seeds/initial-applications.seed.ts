@@ -655,6 +655,56 @@ export default class InitialApplicationsSeed {
           },
         ],
       },
+      // Kotiza (Cotizador inteligente): el negocio arma su catálogo con precios,
+      // sus clientes cotizan solos por un QR o enlace y negocian por chat.
+      // Las rutas del menú son las de Frontend_Cotizador.
+      {
+        strName: 'Kotiza',
+        strDescription: 'Cotizador inteligente - Tus clientes cotizan solos, tú cierras el trato',
+        strSlug: 'kotiza app',
+        strTags: ['quotes', 'cotizaciones', 'cotizador', 'pricing', 'negocios'],
+        roles: [
+          {
+            strName: 'userKotiza',
+            strDescription1: 'Negocio',
+            strDescription2: 'Negocio que cotiza: catálogo con precios, cotizaciones y chat con sus clientes',
+            menuOptions: [
+              {
+                strName: 'homeKotiza',
+                strDescription: 'Inicio',
+                strUrl: '/inicio',
+                strIcon: 'house',
+                strType: 'main_menu',
+                ingOrder: 0,
+              },
+              {
+                strName: 'quotesKotiza',
+                strDescription: 'Cotizaciones',
+                strUrl: '/cotizaciones',
+                strIcon: 'file-text',
+                strType: 'main_menu',
+                ingOrder: 1,
+              },
+              {
+                strName: 'catalogKotiza',
+                strDescription: 'Catálogo',
+                strUrl: '/catalogo',
+                strIcon: 'grid',
+                strType: 'main_menu',
+                ingOrder: 2,
+              },
+              {
+                strName: 'profileKotiza',
+                strDescription: 'Perfil',
+                strUrl: '/perfil',
+                strIcon: 'person',
+                strType: 'main_menu',
+                ingOrder: 3,
+              },
+            ],
+          },
+        ],
+      },
     ];
 
     for (const appData of applications) {

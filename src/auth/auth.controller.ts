@@ -219,13 +219,13 @@ export class AuthController {
     return this.selfRegistrationService.upgradePlanInternal(body.email, body.packageId, body, this.consentMeta(req, body), billingCycle, Number(body.firstInvoiceDiscountPct) || 0);
   }
 
-  @ApiOperation({ summary: 'Interno: contrato de uso de Shotra o Magenta de un usuario (lo crea si no existe), para ligarle las facturas de comisión' })
+  @ApiOperation({ summary: 'Interno: contrato de uso de Shotra, Magenta o Kotiza de un usuario (lo crea si no existe), para ligarle sus facturas' })
   @Public()
   @UseGuards(InternalKeyGuard)
   @Post('internal/usage-contract')
   async usageContract(@Body() body: { userId: string; application: string }) {
     const app = Object.keys(BASE_APPS).find((a) => a.toLowerCase() === String(body?.application || '').toLowerCase()) as BaseApp | undefined;
-    if (!app || !body?.userId) throw new BadRequestException('userId y application (Shotra o Magenta) son obligatorios');
+    if (!app || !body?.userId) throw new BadRequestException('userId y application (Shotra, Magenta o Kotiza) son obligatorios');
     return this.selfRegistrationService.usageContractFor(app, body.userId);
   }
 
@@ -459,6 +459,32 @@ export class AuthController {
     return this.selfRegistrationService.verifyMagentaUser(body.email, body.code);
   }
 
+  @ApiOperation({ summary: 'Registrar un negocio en Kotiza con verificación por correo (acceso base, contrato de uso)' })
+  @Public()
+  @Post('register-kotiza')
+  async registerKotiza(@Body() body: {
+    email: string; password: string; firstName: string; secondName?: string;
+    firstSurname: string; secondSurname?: string; documentType?: string; documentNumber?: string; phone: string;
+    birthdate?: string; gender?: string; civilStatus?: string;
+  } & ConsentInput, @Req() req: ExpressRequest) {
+    return this.selfRegistrationService.registerKotizaUser(body, this.requestMeta(req));
+  }
+
+  @ApiOperation({ summary: 'Activar Kotiza en una cuenta CycloNet existente (valida la contraseña; exige términos + habeas data)' })
+  @Public()
+  @UseGuards(PasswordAttemptsRateLimitGuard)
+  @Post('activate-kotiza')
+  async activateKotiza(@Body() body: { email: string; password: string } & ConsentInput, @Req() req: ExpressRequest) {
+    return this.selfRegistrationService.activateKotizaForExistingUser(body, this.requestMeta(req));
+  }
+
+  @ApiOperation({ summary: 'Verificar el correo de un negocio de Kotiza (POST)' })
+  @Public()
+  @Post('verify-kotiza')
+  async verifyKotiza(@Body() body: { email: string; code: string }) {
+    return this.selfRegistrationService.verifyKotizaUser(body.email, body.code);
+  }
+
   @ApiOperation({ summary: 'Verify Kiri user email via link (GET)' })
   @Public()
   @Get('verify-kiri')
@@ -564,6 +590,47 @@ export class AuthController {
     <h1>${isSuccess ? '¡Cuenta verificada!' : 'Verificación'}</h1>
     <p>${isSuccess ? 'Su cuenta de Magenta quedó activa. Ya puede iniciar sesión y organizar sus trabajos.' : esc(result.message || 'No se pudo verificar su cuenta.')}</p>
     ${isSuccess ? `<a href="${magentaUrl}" class="btn">Ir a Magenta →</a>` : ''}
+  </div>
+</body></html>`;
+    res.send(html);
+  }
+
+  @ApiOperation({ summary: 'Verificar el correo de un negocio de Kotiza desde el enlace (GET)' })
+  @Public()
+  @Get('verify-kotiza')
+  @Header('Content-Type', 'text/html')
+  async verifyKotizaViaLink(@Query('email') email: string, @Query('code') code: string, @Res() res: Response) {
+    let result: any;
+    try {
+      result = await this.selfRegistrationService.verifyKotizaUser(email, code);
+    } catch (err) {
+      result = { success: false, message: err.message || 'Error de verificación' };
+    }
+    const isSuccess = result.success;
+    const kotizaUrl = process.env.KOTIZA_LOGIN_URL || 'https://kotiza.cyclonet.com.co/ingresar';
+    const esc = (v: string) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
+    // Marca Kotiza: tinta #132D46, cian #08B4D6, chispa #FE5F38. Trato de tú.
+    const html = `<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${isSuccess ? '¡Cuenta verificada!' : 'Verificación'} - Kotiza</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Plus Jakarta Sans','Segoe UI',Arial,sans-serif;background:#F4F7FB;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1rem}
+  .card{background:#fff;border-radius:28px;padding:3rem 2.5rem;max-width:440px;width:100%;text-align:center;box-shadow:0 24px 48px -20px rgba(19,45,70,.28)}
+  .marca{font-size:1.9rem;font-weight:800;color:#132D46;letter-spacing:-.03em;margin-bottom:1.75rem}
+  .marca b{color:#08B4D6}
+  .icon{width:72px;height:72px;background:${isSuccess ? '#E6F8FC' : '#FFF0EB'};color:${isSuccess ? '#06758C' : '#E44A24'};border-radius:22px;line-height:72px;font-size:34px;font-weight:800;margin:0 auto 1.5rem}
+  h1{color:#132D46;font-size:1.5rem;margin-bottom:0.75rem;font-weight:800}
+  p{color:#5B6B80;font-size:1rem;margin-bottom:1.75rem;line-height:1.6}
+  .btn{display:inline-block;min-height:48px;padding:0.95rem 2.5rem;background:#132D46;color:#fff;text-decoration:none;border-radius:16px;font-weight:700;font-size:1rem}
+</style></head>
+<body>
+  <div class="card">
+    <div class="marca"><b>K</b>otiza</div>
+    <div class="icon">${isSuccess ? '&#10003;' : '!'}</div>
+    <h1>${isSuccess ? '¡Cuenta verificada!' : 'Verificación'}</h1>
+    <p>${isSuccess ? 'Tu cuenta de Kotiza quedó activa. Ya puedes entrar y armar tu cotizador.' : esc(result.message || 'No se pudo verificar tu cuenta.')}</p>
+    ${isSuccess ? `<a href="${kotizaUrl}" class="btn">Entrar a Kotiza</a>` : ''}
   </div>
 </body></html>`;
     res.send(html);

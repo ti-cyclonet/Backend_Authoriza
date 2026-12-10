@@ -9,7 +9,7 @@ import { isInternalRequest } from '../../common/guards/internal-key.guard';
  * identificarse. Deja pasar:
  * - las rutas marcadas `@Public()` (login, registro, landing, PDF del contrato…);
  * - las llamadas de otros backends del ecosistema con la `x-internal-key`
- *   correcta (FactoNet, InOut, Kiri, Shotra, Magenta);
+ *   correcta (FactoNet, InOut, Kiri, Shotra, Magenta, Kotiza);
  * - cualquier petición con un JWT válido de Authoriza.
  * Lo demás responde 401. Las guardas propias de cada ruta (admin, clave
  * interna, límites de intentos) se siguen aplicando después de esta.
