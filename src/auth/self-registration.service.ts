@@ -34,6 +34,7 @@ import { ConsentsService, ConsentInput, RequestMeta } from '../consents/consents
 import { AppRegistrationInput, BASE_APPS, BaseApp } from './base-apps';
 import { usageAccessState, findUsageContract, createUsageContract, linkUsageRoles } from './usage-contracts';
 import { inoutLoginUrl } from '../common/app-urls';
+import { BusinessPartnersService } from '../business-partners/business-partners.service';
 
 
 /** Firma del cliente tomada de la aceptación de Términos + Habeas Data al contratar. */
@@ -70,6 +71,7 @@ export class SelfRegistrationService {
     private logsService: LogsService,
     private consentsService: ConsentsService,
     @Optional() private contractService?: ContractService,
+    @Optional() private businessPartners?: BusinessPartnersService,
   ) {}
 
   async register(dto: SelfRegisterDto, meta: RequestMeta = {}) {
@@ -401,6 +403,11 @@ export class SelfRegistrationService {
       meta,
     });
 
+    // Código del socio comercial (opcional): nunca frena el registro
+    const partner = isBillablePackage && dto.partnerCode
+      ? await this.capturePartner(dto.partnerCode, result.contract.id, 'REGISTRO')
+      : undefined;
+
     return {
       success: true,
       message: result.dependentUser
@@ -411,6 +418,7 @@ export class SelfRegistrationService {
         principalUserId: result.principalUser.id,
         dependentUserId: result.dependentUser?.id ?? null,
         contractId: result.contract.id,
+        ...(partner ? { partner } : {}),
       },
     };
   }
@@ -813,7 +821,7 @@ export class SelfRegistrationService {
     return !existing;
   }
 
-  async upgradePlan(email: string, password: string, packageId: string, consents: ConsentInput = {}, meta: RequestMeta = {}, billingCycle: 'monthly' | 'annual' = 'monthly', firstInvoiceDiscountPct = 0) {
+  async upgradePlan(email: string, password: string, packageId: string, consents: ConsentInput = {}, meta: RequestMeta = {}, billingCycle: 'monthly' | 'annual' = 'monthly', firstInvoiceDiscountPct = 0, partnerCode?: string) {
     // 1. Find user and validate password
     const user = await this.userRepository.findOne({
       where: { strUserName: email },
@@ -823,7 +831,24 @@ export class SelfRegistrationService {
     const isPasswordValid = await bcrypt.compare(password, user.strPassword);
     if (!isPasswordValid) throw new BadRequestException('Contraseña incorrecta');
 
-    return this.upgradePlanForUser(user, packageId, consents, meta, billingCycle, firstInvoiceDiscountPct);
+    const result: any = await this.upgradePlanForUser(user, packageId, consents, meta, billingCycle, firstInvoiceDiscountPct);
+    // Código del socio comercial: cuenta si este es el primer contrato pago del cliente
+    if (partnerCode && result?.contractCode) {
+      const contract = await this.contractRepository.findOne({ where: { code: result.contractCode } });
+      if (contract) result.partner = await this.capturePartner(partnerCode, contract.id, 'CAMBIO_PLAN');
+    }
+    return result;
+  }
+
+  /** Registra el código del socio comercial en el contrato. Si algo falla, el registro sigue. */
+  private async capturePartner(code: string, contractId: string, source: 'REGISTRO' | 'CAMBIO_PLAN') {
+    if (!this.businessPartners) return undefined;
+    try {
+      return await this.businessPartners.captureReferral(code, contractId, source);
+    } catch (err: any) {
+      this.logger.warn(`Partner code ${code} on contract ${contractId}: ${err?.message || err}`);
+      return { applied: false, reason: 'No se pudo registrar el código del socio.' };
+    }
   }
 
   /**

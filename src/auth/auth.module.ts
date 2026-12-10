@@ -1,3 +1,4 @@
+import { BusinessPartnersModule } from '../business-partners/business-partners.module';
 import { InternalOrAdminGuard } from '../notifications/guards/internal-or-admin.guard';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
@@ -44,6 +45,7 @@ import { DocumentType } from '../document-types/entities/document-type.entity';
     NotificationsModule,
     ContractModule,
     UserRolesModule,
+    BusinessPartnersModule,
     TypeOrmModule.forFeature([
       User,
       Contract,
