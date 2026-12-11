@@ -24,6 +24,7 @@ import InoutParametersSeed from './seeds/inout-parameters.seed';
 import CommissionSchemesSeed from './seeds/commission-schemes.seed';
 import MagentaPackagesSeed from './seeds/magenta-packages.seed';
 import KotizaPackagesSeed from './seeds/kotiza-packages.seed';
+import KotizaPlanesSeed from './seeds/kotiza-planes.seed';
 import UsageContractsSeed from './seeds/usage-contracts.seed';
 import { NotificationsService } from './notifications/notifications.service';
 
@@ -120,6 +121,7 @@ async function bootstrap() {
 
   await new MagentaPackagesSeed().run(dataSource);
   await new KotizaPackagesSeed().run(dataSource);
+  await new KotizaPlanesSeed().run(dataSource);
 
   // Esquemas de comisión iniciales (después de los paquetes: enlaza SHOTRA y MAGENTA COMISIONES)
   await new CommissionSchemesSeed().run(dataSource);

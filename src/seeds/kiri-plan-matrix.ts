@@ -1,7 +1,7 @@
 /**
  * Planes de Kiri Finance — qué incluye cada uno (BÁSICO, PLUS y PRO).
  * Desde 2026-12-10 no hay plan gratis: la fila 'FREE' es KIRI BÁSICO (pago,
- * 4.900/mes), que toda cuenta prueba 30 días en Kiri. El paquete "KIRI FREE"
+ * 6.900/mes), que toda cuenta prueba 30 días en Kiri. El paquete "KIRI FREE"
  * sigue existiendo solo como la cuenta base que se crea al registrarse.
  *
  * Única definición en Authoriza: la usan kiri-packages.seed (los 3 paquetes)
@@ -52,7 +52,7 @@ export const KIRI_PLAN_VARIABLES: VarDef[] = [
   { variableName: 'sharedDebts', displayName: 'Deudas compartidas', limitType: 'feature', valores: { FREE: 0, PLUS: 1, PRO: 1 } },
   { variableName: 'sharedPockets', displayName: 'Bolsillos compartidos', limitType: 'feature', valores: { FREE: 0, PLUS: 1, PRO: 1 } },
   { variableName: 'householdBudget', displayName: 'Presupuesto del hogar en pareja', limitType: 'feature', valores: { FREE: 0, PLUS: 0, PRO: 1 } },
-  { variableName: 'openBanking', displayName: 'Conexión con tu banco (próximamente)', limitType: 'feature', valores: { FREE: 0, PLUS: 0, PRO: 1 } },
+  { variableName: 'openBanking', displayName: 'Movimientos del banco anotados solos (próximamente)', limitType: 'feature', valores: { FREE: 0, PLUS: 0, PRO: 1 } },
   { variableName: 'receiptItems', displayName: 'Escáner: separar recibos por productos', limitType: 'feature', valores: { FREE: 0, PLUS: 0, PRO: 1 } },
   { variableName: 'savedScenarios', displayName: 'Escenarios guardados en Proyecciones', limitType: 'feature', valores: { FREE: 0, PLUS: 0, PRO: 1 } },
   { variableName: 'exclusiveBadges', displayName: 'Insignias exclusivas', limitType: 'feature', valores: { FREE: 0, PLUS: 0, PRO: 1 } },
@@ -80,7 +80,7 @@ export const KIRI_PLAN_VARIABLES: VarDef[] = [
 /** Precios en COP: mensual y anual (el anual trae unos 2 meses gratis). */
 export const KIRI_PLAN_PRECIOS: Record<PlanKiri, { mensual: number; anual: number }> = {
   // KIRI BÁSICO (la fila FREE de la matriz); el paquete base "KIRI FREE" vale 0
-  FREE: { mensual: 4900, anual: 49000 },
+  FREE: { mensual: 6900, anual: 69000 },
   PLUS: { mensual: 14900, anual: 139000 },
   PRO: { mensual: 24900, anual: 229000 },
 };

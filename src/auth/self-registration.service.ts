@@ -35,6 +35,9 @@ import { AppRegistrationInput, BASE_APPS, BaseApp } from './base-apps';
 import { usageAccessState, findUsageContract, createUsageContract, linkUsageRoles } from './usage-contracts';
 import { inoutLoginUrl } from '../common/app-urls';
 
+/** Apps cuyo backend puede cambiar el plan con la sesión de la app (internal/upgrade-plan). */
+const APPS_PLAN_INTERNO = ['kiri', 'kotiza'];
+
 
 /** Firma del cliente tomada de la aceptación de Términos + Habeas Data al contratar. */
 interface ClientSignature {
@@ -827,16 +830,17 @@ export class SelfRegistrationService {
   }
 
   /**
-   * Cambio de plan pedido por el backend de Kiri (clave interna) con la sesión
-   * de Kiri: sin contraseña. La aceptación de Términos + tratamiento de datos es
-   * la firma del cliente (obligatoria aquí) y el plan queda activo de inmediato.
-   * Solo planes de Kiri que se ofrecen en la landing.
+   * Cambio de plan pedido por el backend de Kiri o de Kotiza (clave interna)
+   * con la sesión de esa app: sin contraseña. La aceptación de Términos +
+   * tratamiento de datos es la firma del cliente (obligatoria aquí) y el plan
+   * queda activo de inmediato. Solo planes de esas apps que se ofrecen en la
+   * landing.
    */
   async upgradePlanInternal(email: string, packageId: string, consents: ConsentInput, meta: RequestMeta, billingCycle: 'monthly' | 'annual' = 'monthly', firstInvoiceDiscountPct = 0) {
     const user = await this.userRepository.findOne({ where: { strUserName: email } });
     if (!user) throw new NotFoundException('Usuario no encontrado');
     const pkg = await this.packageRepository.findOne({ where: { id: packageId } });
-    if (!pkg || !pkg.showInLanding || String((pkg as any).targetApplication || '').toLowerCase() !== 'kiri') {
+    if (!pkg || !pkg.showInLanding || !APPS_PLAN_INTERNO.includes(String((pkg as any).targetApplication || '').toLowerCase())) {
       throw new BadRequestException('Ese plan no está disponible.');
     }
     if (!this.consentsService.hasConsents(consents)) {
@@ -1148,8 +1152,8 @@ export class SelfRegistrationService {
     // (e.g., adminFactonet, adminInout). The deactivation is handled ONLY in the
     // Kiri local database (isActive = false) by the Kiri backend.
 
-    // Assign adminInvoices role & mark as Firmante
-    if (isBillable && isKiriApp && fullContract) {
+    // Assign adminInvoices role & mark as Firmante (Kiri y Kotiza pagan en FactoNet)
+    if (isBillable && (isKiriApp || (pkg as any).targetApplication === 'Kotiza') && fullContract) {
       await this.assignKiriPlusRolesAndSigner(fullContract);
     }
 
@@ -1178,6 +1182,8 @@ export class SelfRegistrationService {
   private async executeUpgrade(contract: Contract, pkg: Package, packageId: string, billingCycle: 'monthly' | 'annual' = 'monthly', firstInvoiceDiscountPct = 0, clientSignature: ClientSignature | null = null) {
     const isBillable = (pkg as any).isBillable !== false;
     const isKiriApp = (pkg as any).targetApplication === 'Kiri';
+    // Kotiza: quien paga un plan también necesita FactoNet (adminInvoices)
+    const pagaEnFactonet = isKiriApp || (pkg as any).targetApplication === 'Kotiza';
 
     // For billable Kiri upgrades: keep old contract ACTIVE, create new PENDING contract
     // This allows the user to keep using the old plan while the new contract awaits signatures
@@ -1261,7 +1267,7 @@ export class SelfRegistrationService {
     // When upgrading to a billable Kiri package, the user needs:
     // 1. The adminInvoices role to access FactoNet for self-service invoicing
     // 2. The isAuthorizedSigner flag to sign their own contract
-    if (isBillable && isKiriApp) {
+    if (isBillable && pagaEnFactonet) {
       await this.assignKiriPlusRolesAndSigner(contract);
     }
 

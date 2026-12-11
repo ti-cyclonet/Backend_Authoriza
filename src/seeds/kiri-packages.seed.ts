@@ -18,7 +18,7 @@ import { KIRI_PLAN_PRECIOS, PlanKiri, variablesDelPlan } from './kiri-plan-matri
  * - Crea el paquete si no existe.
  * - Sincroniza sus variables (crea las nuevas; corrige tope, tipo y nombre).
  * - Los precios solo se "migran" desde el valor anterior conocido (PLUS
- *   16.000 → 12.900) o si nunca se fijaron: un cambio hecho a mano desde el
+ *   16.000 → 12.900, BÁSICO 4.900 → 6.900) o si nunca se fijaron: un cambio hecho a mano desde el
  *   panel de Authoriza no se pisa en cada reinicio.
  */
 interface DefPaquete {
@@ -64,7 +64,9 @@ const PAQUETES: DefPaquete[] = [
     name: 'KIRI BÁSICO',
     description: 'Para empezar: organiza tu quincena. Gastos, ingresos, deudas y gastos fijos sin límite, cuánto puedes gastar cada semana, tu Árbol Kiri y su tienda, 3 meses de historial y Kiri Coach con 30 mensajes al mes. Pruébalo 30 días gratis, sin tarjeta.',
     descripcionesViejas: [],
-    preciosViejos: [],
+    // 4.900 → 6.900 (anual 49.000 → 69.000) el 2026-12-11
+    preciosViejos: [4900],
+    preciosAnualesViejos: [49000],
     displayOrder: 1,
     isHighlighted: false,
     badge: '30 días gratis',
@@ -90,9 +92,10 @@ const PAQUETES: DefPaquete[] = [
   {
     plan: 'PRO',
     name: 'KIRI PRO',
-    description: 'Para los dos: la plata del hogar. Presupuesto del hogar en pareja (basta con que uno tenga PRO), Kiri Coach con 500 mensajes que te escribe cada semana, escáner que separa por productos, escenarios guardados, todo tu historial, un cofre legendario cada mes, 2 capullos por semana para tu racha y soporte prioritario. Conexión con tu banco, próximamente.',
+    description: 'Para los dos: la plata del hogar. Presupuesto del hogar en pareja (basta con que uno tenga PRO), Kiri Coach con 500 mensajes que te escribe cada semana, escáner que separa por productos, escenarios guardados, todo tu historial, un cofre legendario cada mes, 2 capullos por semana para tu racha y soporte prioritario. Movimientos del banco anotados solos, próximamente.',
     // Ya no hay PLUS gratis para la pareja de un PRO; la conexión con el banco aún no está disponible
     descripcionesViejas: [
+      'Para los dos: la plata del hogar. Presupuesto del hogar en pareja (basta con que uno tenga PRO), Kiri Coach con 500 mensajes que te escribe cada semana, escáner que separa por productos, escenarios guardados, todo tu historial, un cofre legendario cada mes, 2 capullos por semana para tu racha y soporte prioritario. Conexión con tu banco, próximamente.',
       'Para los dos: la plata del hogar. Presupuesto del hogar en pareja (basta con que uno tenga PRO), Kiri Coach con 500 mensajes, escáner que separa por productos, escenarios guardados, todo tu historial y soporte prioritario. Conexión con tu banco, próximamente.',
       'Para el hogar y quien quiere todo: presupuesto del hogar en pareja, más IA, escáner que separa por productos, escenarios guardados, historial ilimitado y soporte prioritario. Conexión con tu banco, próximamente.',
       'Para el hogar y quien quiere todo: presupuesto del hogar en pareja (tu pareja recibe PLUS gratis), conexión con tu banco, más IA, escenarios guardados, historial ilimitado y soporte prioritario.',
