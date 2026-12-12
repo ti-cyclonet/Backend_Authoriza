@@ -97,3 +97,64 @@ describe('Comisión de socios comerciales: reglas', () => {
     });
   });
 });
+
+import {
+  accrualDecision, clientState, liquidationAmounts, referralOutcome, retentionPercentFor,
+} from './partner-commission-rules';
+
+describe('Comisión de socios comerciales: causación y liquidación', () => {
+  const base = { currentPeriod: '2027-03', client: 'ACTIVE' as const, firstPaymentDone: false, naturalEndPeriod: null };
+  const mensual = (period: string, status = 'SCHEDULED') => ({ period, status, requiresFirstPayment: false });
+
+  it('estado del cliente por sus contratos pagos', () => {
+    expect(clientState(['EXPIRED', 'ACTIVE'])).toBe('ACTIVE');
+    expect(clientState(['SUSPENDED', 'CANCELLED'])).toBe('SUSPENDED');
+    expect(clientState(['CANCELLED'])).toBe('ENDED');
+    expect(clientState([])).toBe('ENDED');
+  });
+
+  it('pago único: espera el primer pago del cliente', () => {
+    const unica = { period: '2026-12', status: 'SCHEDULED', requiresFirstPayment: true };
+    expect(accrualDecision({ ...base, installment: unica })).toBe('WAIT');
+    expect(accrualDecision({ ...base, installment: unica, firstPaymentDone: true })).toBe('ACCRUE');
+    expect(accrualDecision({ ...base, installment: unica, client: 'ENDED' })).toBe('CANCEL');
+  });
+
+  it('mensual: se causa cuando el mes terminó y el cliente sigue activo', () => {
+    expect(accrualDecision({ ...base, installment: mensual('2027-02') })).toBe('ACCRUE');
+    expect(accrualDecision({ ...base, installment: mensual('2027-03') })).toBe('WAIT');
+    expect(accrualDecision({ ...base, installment: mensual('2027-05') })).toBe('WAIT');
+  });
+
+  it('mensual: suspendido se retiene y al reactivarse se causa', () => {
+    expect(accrualDecision({ ...base, client: 'SUSPENDED', installment: mensual('2027-02') })).toBe('HOLD');
+    expect(accrualDecision({ ...base, installment: mensual('2027-02', 'HELD') })).toBe('ACCRUE');
+  });
+
+  it('mensual: vencido normalmente causa los meses cubiertos; terminado antes de tiempo cancela', () => {
+    const vencido = { ...base, client: 'ENDED' as const, currentPeriod: '2027-12', naturalEndPeriod: '2027-12' };
+    expect(accrualDecision({ ...vencido, installment: mensual('2027-11') })).toBe('ACCRUE');
+    expect(accrualDecision({ ...base, client: 'ENDED', installment: mensual('2027-02') })).toBe('CANCEL');
+    expect(accrualDecision({ ...base, client: 'ENDED', installment: mensual('2027-08') })).toBe('CANCEL');
+    expect(accrualDecision({ ...vencido, installment: mensual('2027-12') })).toBe('CANCEL');
+  });
+
+  it('las cuotas ya causadas o pagadas no se tocan', () => {
+    expect(accrualDecision({ ...base, installment: mensual('2027-01', 'ACCRUED') })).toBe('WAIT');
+    expect(accrualDecision({ ...base, client: 'ENDED', installment: mensual('2027-01', 'PAID') })).toBe('WAIT');
+  });
+
+  it('estado del cliente traído según sus cuotas', () => {
+    expect(referralOutcome(['PAID', 'SCHEDULED'])).toBe('ACTIVE');
+    expect(referralOutcome(['PAID', 'LIQUIDATED'])).toBe('COMPLETED');
+    expect(referralOutcome(['ACCRUED', 'CANCELLED'])).toBe('COMPLETED');
+    expect(referralOutcome(['CANCELLED'])).toBe('CANCELLED');
+  });
+
+  it('retención y neto de la liquidación', () => {
+    expect(retentionPercentFor('J', null)).toBe(11);
+    expect(retentionPercentFor('N', undefined)).toBe(10);
+    expect(retentionPercentFor('J', 4)).toBe(4);
+    expect(liquidationAmounts(64900, 11)).toEqual({ gross: 64900, retention: 7139, net: 57761 });
+  });
+});

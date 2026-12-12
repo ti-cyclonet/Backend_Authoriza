@@ -2,6 +2,8 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { JwtService } from '@nestjs/jwt';
 import { Public } from '../auth/decorators/public.decorator';
 import { AdminAuthorizaGuard } from '../platform-costs/admin-authoriza.guard';
+import { InternalKeyGuard } from '../common/guards/internal-key.guard';
+import { PartnerAccessService } from './partner-access.service';
 import { BusinessPartnersService, PartnerInput, PolicyInput } from './business-partners.service';
 
 /**
@@ -14,8 +16,16 @@ import { BusinessPartnersService, PartnerInput, PolicyInput } from './business-p
 export class BusinessPartnersController {
   constructor(
     private readonly service: BusinessPartnersService,
+    private readonly access: PartnerAccessService,
     private readonly jwt: JwtService,
   ) {}
+
+  /** FactoNet (x-internal-key): estado de cuenta del socio ligado a un usuario. */
+  @Get('internal/statement')
+  @UseGuards(InternalKeyGuard)
+  statement(@Query('userId', ParseUUIDPipe) userId: string) {
+    return this.access.statement(userId);
+  }
 
   @Public()
   @Get('check')
@@ -82,8 +92,22 @@ export class BusinessPartnersController {
 
   @Get(':id')
   @UseGuards(AdminAuthorizaGuard)
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.getPartner(id);
+  async get(@Param('id', ParseUUIDPipe) id: string) {
+    const partner = await this.service.getPartner(id);
+    return { ...partner, portalAccess: await this.access.hasAccess(partner) };
+  }
+
+  /** Da acceso al portal del socio en FactoNet (crea su cuenta si no tiene). */
+  @Post(':id/access')
+  @UseGuards(AdminAuthorizaGuard)
+  grantAccess(@Param('id', ParseUUIDPipe) id: string) {
+    return this.access.grant(id);
+  }
+
+  @Delete(':id/access')
+  @UseGuards(AdminAuthorizaGuard)
+  revokeAccess(@Param('id', ParseUUIDPipe) id: string) {
+    return this.access.revoke(id);
   }
 
   @Patch(':id')

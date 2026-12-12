@@ -363,6 +363,24 @@ export default class InitialApplicationsSeed {
             ],
           },
           {
+            // Socio comercial: trae clientes con su código y ve aquí sus
+            // clientes, sus comisiones y sus pagos (src/business-partners).
+            strName: 'socioComercial',
+            strDescription1: 'Socio comercial',
+            strDescription2: 'Sus clientes referidos, sus comisiones y sus pagos',
+            menuOptions: [
+              {
+                strName: 'comisionesSocioFactonet',
+                strDescription: 'Mis comisiones',
+                strUrl: '/mis-comisiones',
+                strIcon: 'people',
+                strType: 'main_menu',
+                ingOrder: 0,
+                strSubmenus: [],
+              },
+            ],
+          },
+          {
             // Contador o auxiliar invitado por la empresa: solo su contabilidad.
             strName: 'contadorFactonet',
             strDescription1: 'Contador',

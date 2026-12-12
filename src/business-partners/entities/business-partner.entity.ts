@@ -38,6 +38,10 @@ export class BusinessPartner {
   @Column({ type: 'uuid', nullable: true })
   userId: string | null;
 
+  /** Retención en la fuente propia del socio (%); null = la de su tipo de persona. */
+  @Column({ type: 'numeric', precision: 5, scale: 2, nullable: true })
+  retentionPercent: string | null;
+
   /** ACTIVE | INACTIVE. Un código inactivo no se acepta en nuevos registros. */
   @Column({ type: 'varchar', length: 10, default: 'ACTIVE' })
   status: string;
@@ -206,9 +210,74 @@ export class PartnerCommissionInstallment {
   @Column({ type: 'boolean', default: false })
   requiresFirstPayment: boolean;
 
-  /** Liquidación mensual del socio que la incluye (fase 2). */
+  /** Liquidación mensual del socio que la incluye. */
   @Column({ type: 'uuid', nullable: true })
   liquidationId: string | null;
+
+  /** Cuándo se causó (el mes terminó con el cliente activo, o pagó su primera factura). */
+  @Column({ type: 'timestamp', nullable: true })
+  accruedAt: Date | null;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+
+/**
+ * Liquidación mensual de un socio: las cuotas causadas que se le deben, con
+ * la retención en la fuente. FactoNet la contabiliza (causación) y, cuando se
+ * registra el pago, contabiliza el egreso.
+ */
+@Entity('partner_liquidations')
+@Index(['partner', 'period'], { unique: true })
+export class PartnerLiquidation {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @ManyToOne(() => BusinessPartner, { eager: true, onDelete: 'RESTRICT' })
+  partner: BusinessPartner;
+
+  /** Mes liquidado ('YYYY-MM'): las cuotas causadas hasta ese mes. */
+  @Column({ type: 'char', length: 7 })
+  period: string;
+
+  @Column({ type: 'numeric', precision: 14, scale: 2 })
+  grossAmount: string;
+
+  @Column({ type: 'numeric', precision: 5, scale: 2 })
+  retentionPercent: string;
+
+  @Column({ type: 'numeric', precision: 14, scale: 2 })
+  retentionAmount: string;
+
+  @Column({ type: 'numeric', precision: 14, scale: 2 })
+  netAmount: string;
+
+  /** PENDING (por pagar) | PAID */
+  @Column({ type: 'varchar', length: 10, default: 'PENDING' })
+  status: string;
+
+  @Column({ type: 'date', nullable: true })
+  paidAt: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  paymentReference: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  paidBy: string | null;
+
+  /** Comprobante de FactoNet con la causación (gasto, retención y cuenta por pagar). */
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  accountingVoucher: string | null;
+
+  /** Comprobante de FactoNet con el egreso del pago. */
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  paymentVoucher: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  notes: string | null;
 
   @CreateDateColumn()
   createdAt: Date;

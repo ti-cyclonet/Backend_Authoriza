@@ -23,6 +23,8 @@ export interface PartnerInput {
   userId?: string | null;
   status?: string;
   notes?: string | null;
+  /** Retención en la fuente propia (%); vacío = la de su tipo de persona. */
+  retentionPercent?: number | string | null;
 }
 
 export interface PolicyInput {
@@ -123,6 +125,13 @@ export class BusinessPartnersService {
     if (!documentNumber) throw new BadRequestException('El número de documento del socio es obligatorio.');
     const personType = i.personType === 'N' ? 'N' : 'J';
     const status = creating ? 'ACTIVE' : i.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    const rawRet = i.retentionPercent;
+    let retentionPercent: string | null = null;
+    if (rawRet !== null && rawRet !== undefined && String(rawRet).trim() !== '') {
+      const r = Number(rawRet);
+      if (!Number.isFinite(r) || r < 0 || r > 100) throw new BadRequestException('La retención va de 0 a 100 %.');
+      retentionPercent = String(r);
+    }
     return {
       name: name.slice(0, 160),
       personType,
@@ -133,6 +142,7 @@ export class BusinessPartnersService {
       userId: i.userId || null,
       status,
       notes: i.notes ? String(i.notes) : null,
+      retentionPercent,
     };
   }
 
