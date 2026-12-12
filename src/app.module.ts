@@ -8,6 +8,7 @@ import { QuoterModule } from './quoter/quoter.module';
 import { TestimonialsModule } from './testimonials/testimonials.module';
 import { PartnersModule } from './partners/partners.module';
 import { CommissionsModule } from './commissions/commissions.module';
+import { BusinessPartnersModule } from './business-partners/business-partners.module';
 import { AuthModule } from './auth/auth.module';
 import { RolesModule } from './roles/roles.module';
 import { UserRolesModule } from './user-roles/user-roles.module';
@@ -71,6 +72,7 @@ import { AccessModule } from './common/access/access.module';
     TestimonialsModule,
     PartnersModule,
     CommissionsModule,
+    BusinessPartnersModule,
     RolesModule,
     UserRolesModule,
     UserDependenciesModule,
