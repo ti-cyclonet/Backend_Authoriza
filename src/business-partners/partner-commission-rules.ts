@@ -173,3 +173,76 @@ export function eligibility(i: EligibilityInput): { ok: boolean; reason?: string
   if (i.previousPaidContracts > 0) return { ok: false, reason: 'No es el primer contrato pago del cliente.' };
   return { ok: true };
 }
+
+// ─── Fase 2: causación, cierre y liquidación ──────────────────────────────
+
+/** Estado de la cuenta del cliente según sus contratos pagos. */
+export type ClientState = 'ACTIVE' | 'SUSPENDED' | 'ENDED';
+
+export function clientState(paidContractStatuses: string[]): ClientState {
+  if (paidContractStatuses.includes('ACTIVE')) return 'ACTIVE';
+  if (paidContractStatuses.includes('SUSPENDED')) return 'SUSPENDED';
+  return 'ENDED';
+}
+
+export interface AccrualInput {
+  installment: { period: string; status: string; requiresFirstPayment: boolean };
+  /** Mes en curso (hora de Colombia). */
+  currentPeriod: string;
+  client: ClientState;
+  /** El cliente ya pagó una factura con valor de su plan. */
+  firstPaymentDone: boolean;
+  /** Si la cuenta terminó: mes en que venció normalmente su último contrato pago (null = terminó antes de tiempo). */
+  naturalEndPeriod: string | null;
+}
+
+export type AccrualDecision = 'ACCRUE' | 'HOLD' | 'CANCEL' | 'WAIT';
+
+/**
+ * Qué pasa hoy con una cuota programada o retenida.
+ * - Pago único: se causa cuando el cliente paga su primera factura.
+ * - Mensual: la cuota del mes P se causa cuando P terminó y el cliente sigue
+ *   activo; suspendido, se retiene; si el contrato venció normalmente, se
+ *   causan los meses que cubrió; si terminó antes de tiempo, se cancela.
+ */
+export function accrualDecision(i: AccrualInput): AccrualDecision {
+  const q = i.installment;
+  if (q.status !== 'SCHEDULED' && q.status !== 'HELD') return 'WAIT';
+  if (q.requiresFirstPayment) {
+    if (i.firstPaymentDone) return 'ACCRUE';
+    return i.client === 'ENDED' ? 'CANCEL' : 'WAIT';
+  }
+  if (i.client === 'ENDED') {
+    // Venció normalmente: se causan los meses que cubrió. Terminó antes de tiempo: se cancela lo que falte, también lo futuro.
+    if (i.naturalEndPeriod && q.period < i.naturalEndPeriod) return q.period < i.currentPeriod ? 'ACCRUE' : 'WAIT';
+    return 'CANCEL';
+  }
+  if (q.period >= i.currentPeriod) return 'WAIT';
+  return i.client === 'ACTIVE' ? 'ACCRUE' : 'HOLD';
+}
+
+/** Estado del cliente traído según sus cuotas: sigue, se cumplió o se canceló. */
+export function referralOutcome(statuses: string[]): 'ACTIVE' | 'COMPLETED' | 'CANCELLED' {
+  if (statuses.some((s) => s === 'SCHEDULED' || s === 'HELD')) return 'ACTIVE';
+  if (statuses.some((s) => ['ACCRUED', 'LIQUIDATED', 'PAID'].includes(s))) return 'COMPLETED';
+  return 'CANCELLED';
+}
+
+/**
+ * Retención en la fuente por comisiones, por defecto según el tipo de persona.
+ * PENDIENTE DE VALIDAR CON EL CONTADOR: depende de si el socio declara renta
+ * y de su régimen; cada socio puede tener su propio porcentaje.
+ */
+export const DEFAULT_RETENTION_PERCENT: Record<string, number> = { J: 11, N: 10 };
+
+export function retentionPercentFor(personType: string, own: number | null | undefined): number {
+  if (own != null && Number.isFinite(Number(own))) return Math.min(100, Math.max(0, Number(own)));
+  return DEFAULT_RETENTION_PERCENT[personType === 'N' ? 'N' : 'J'];
+}
+
+/** Bruto, retención y neto de una liquidación, en pesos enteros. */
+export function liquidationAmounts(gross: number, retentionPercent: number) {
+  const g = Math.max(0, Math.round(Number(gross) || 0));
+  const retention = Math.round((g * Math.min(100, Math.max(0, Number(retentionPercent) || 0))) / 100);
+  return { gross: g, retention, net: g - retention };
+}
