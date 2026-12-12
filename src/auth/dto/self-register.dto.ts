@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsEmail, IsIn, ValidateNested, IsBoolean } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsEmail, IsIn, ValidateNested, IsBoolean, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class SelfRegisterPrincipalDto {
@@ -94,6 +94,13 @@ export class SelfRegisterDto {
   @IsString()
   @IsNotEmpty()
   habeasDataVersion: string;
+
+  // Código del socio comercial que trajo al cliente (opcional). Solo cuenta
+  // en el primer contrato pago del cliente; ver src/business-partners.
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  partnerCode?: string;
 }
 
 export class VerifyRegistrationDto {

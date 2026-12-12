@@ -360,12 +360,13 @@ export class AuthController {
   @ApiOperation({ summary: 'Upgrade plan for existing user' })
   @Public()
   @Post('upgrade-plan')
-  async upgradePlan(@Body() body: { email: string; password: string; packageId: string; billingCycle?: 'monthly' | 'annual'; firstInvoiceDiscountPct?: number } & ConsentInput, @Req() req: ExpressRequest) {
+  async upgradePlan(@Body() body: { email: string; password: string; packageId: string; billingCycle?: 'monthly' | 'annual'; firstInvoiceDiscountPct?: number; partnerCode?: string } & ConsentInput, @Req() req: ExpressRequest) {
     // El descuento de la primera factura (Kiri: invitado por un amigo) solo se
     // acepta si lo manda el backend de Kiri con la clave interna: la ruta es
     // pública y, sin esto, cualquiera podría pedirse el descuento.
     const descuento = isInternalRequest(req) ? Number(body.firstInvoiceDiscountPct) || 0 : 0;
-    return this.selfRegistrationService.upgradePlan(body.email, body.password, body.packageId, body, this.consentMeta(req, body), body.billingCycle, descuento);
+    const partnerCode = typeof body.partnerCode === 'string' ? body.partnerCode : undefined;
+    return this.selfRegistrationService.upgradePlan(body.email, body.password, body.packageId, body, this.consentMeta(req, body), body.billingCycle, descuento, partnerCode);
   }
 
   @ApiOperation({ summary: 'Upgrade plan from inside an app with the current session' })
