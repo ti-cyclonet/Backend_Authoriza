@@ -7,7 +7,8 @@
 # src/app.module.ts
 
 # Logs
-logs
+# Solo la carpeta logs/ de la raíz: "logs" a secas también excluía src/logs/
+/logs
 *.log
 npm-debug.log*
 pnpm-debug.log*
