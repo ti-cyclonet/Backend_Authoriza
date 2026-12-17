@@ -15,6 +15,7 @@ import UserSeed from './seeds/user.seed';
 import InoutFreePackageSeed from './seeds/inout-free-package.seed';
 import InoutProPackageSeed from './seeds/inout-pro-package.seed';
 import InoutEnterprisePackageSeed from './seeds/inout-enterprise-package.seed';
+import InoutOnpremPackageSeed from './seeds/inout-onprem-package.seed';
 import KiriPackagesSeed from './seeds/kiri-packages.seed';
 import CyclonPlusPackageSeed from './seeds/cyclon-plus-package.seed';
 import FactonetPackagesSeed from './seeds/factonet-packages.seed';
@@ -106,6 +107,8 @@ async function bootstrap() {
 
   const inoutEnterprisePackageSeed = new InoutEnterprisePackageSeed();
   await inoutEnterprisePackageSeed.run(dataSource);
+  // Solo en instalaciones on-premise de InOut (ONPREM_INOUT_PACKAGE=true)
+  await new InoutOnpremPackageSeed().run(dataSource);
 
   const kiriPackagesSeed = new KiriPackagesSeed();
   await kiriPackagesSeed.run(dataSource);
