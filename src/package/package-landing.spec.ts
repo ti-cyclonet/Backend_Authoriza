@@ -16,5 +16,14 @@ describe('PackageService.findForLanding', () => {
     const service = new (PackageService as any)(repo, {}, {}, {}, {});
     const [plan] = await service.findForLanding('Inout');
     expect(plan.features).toEqual(['Ventas a crédito', 'Tienda online', '50 Correos enviados', 'Bodegas Ilimitados', 'Disponible por 30 días']);
+    // Comparativo: también las funciones que el plan no trae
+    expect(plan.comparison).toEqual([
+      { key: 'fCredito', label: 'Ventas a crédito', kind: 'feature', included: true, value: null },
+      { key: 'fCombosPromos', label: 'Combos y promociones', kind: 'feature', included: false, value: null },
+      { key: 'fTiendaOnline', label: 'Tienda online', kind: 'feature', included: true, value: null },
+      { key: 'nCorreos', label: 'Correos enviados', kind: 'quantity', included: true, value: '50' },
+      { key: 'nBodegas', label: 'Bodegas', kind: 'quantity', included: true, value: 'Ilimitado' },
+    ]);
+    expect(plan.trialDays).toBe(30);
   });
 });

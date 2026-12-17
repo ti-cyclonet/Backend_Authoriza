@@ -397,6 +397,20 @@ export class PackageService {
         })
         .filter(f => f !== null);
 
+      // Para comparar planes en la landing: cada función (incluida o no) y
+      // cada cantidad con su valor; sin la duración de la prueba.
+      const comparison = variables
+        .filter(v => v.variableName !== 'nDiasUso')
+        .map(v => ({
+          key: v.variableName,
+          label: v.displayName,
+          kind: v.limitType === 'feature' ? 'feature' : 'quantity',
+          included: v.limitType === 'feature' ? v.maxValue === 1 : true,
+          value: v.limitType === 'feature' ? null
+            : v.maxValue === 0 || v.maxValue >= 999999 ? 'Ilimitado' : String(v.maxValue),
+        }));
+      const trialDays = variables.find(v => v.variableName === 'nDiasUso')?.maxValue || null;
+
       return {
         packageId: pkg.id,
         displayName: pkg.displayName || pkg.name,
@@ -408,6 +422,8 @@ export class PackageService {
         displayOrder: pkg.displayOrder,
         badge: pkg.badge || null,
         features,
+        comparison,
+        trialDays,
         ctaLabel: pkg.ctaLabel || 'Elegir Plan',
         ctaType: pkg.ctaType || 'register',
         images: pkg.images?.map(img => img.url) || [],
