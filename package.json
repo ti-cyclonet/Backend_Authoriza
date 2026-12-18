@@ -26,6 +26,8 @@
     "create:owner-role": "ts-node -r tsconfig-paths/register src/scripts/create-account-owner-role.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3",
+    "@aws-sdk/s3-request-presigner": "^3",
     "@nestjs-modules/mailer": "^2.3.4",
     "@nestjs/common": "^11.0.0",
     "@nestjs/config": "^4.0.0",
