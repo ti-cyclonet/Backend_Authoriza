@@ -4,12 +4,23 @@ import { JwtModule } from '@nestjs/jwt';
 import { jwtConstants } from '../auth/constants';
 import { AdminAuthorizaGuard } from '../platform-costs/admin-authoriza.guard';
 import { Contract } from '../contract/entities/contract.entity';
+import { Invoice } from '../invoices/entities/invoice.entity';
+import { OnpremInstallerDownload } from './onprem-installer-download.entity';
 import { OnpremLicensesController } from './onprem-licenses.controller';
 import { OnpremLicensesService } from './onprem-licenses.service';
+import { INSTALLER_STORE, OnpremInstallersService, S3InstallerStore } from './onprem-installers.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Contract]), JwtModule.register({ secret: jwtConstants.secret })],
+  imports: [
+    TypeOrmModule.forFeature([Contract, Invoice, OnpremInstallerDownload]),
+    JwtModule.register({ secret: jwtConstants.secret }),
+  ],
   controllers: [OnpremLicensesController],
-  providers: [OnpremLicensesService, AdminAuthorizaGuard],
+  providers: [
+    OnpremLicensesService,
+    OnpremInstallersService,
+    { provide: INSTALLER_STORE, useClass: S3InstallerStore },
+    AdminAuthorizaGuard,
+  ],
 })
 export class OnpremLicensesModule {}
