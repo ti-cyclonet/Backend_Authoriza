@@ -11,6 +11,8 @@ import { randomUUID } from 'crypto';
 import { OnpremLicense, normalizeInstallationCode, signLicense } from './license-format';
 import { privateKeyFromEnv } from './onprem-licenses.service';
 import { OnpremTrialLicense } from './onprem-trial-license.entity';
+import { OnpremTrialInstallerDownload } from './onprem-trial-installer-download.entity';
+import { OnpremInstallersService } from './onprem-installers.service';
 
 export const TRIAL_DAYS = 30;
 
@@ -21,6 +23,13 @@ export interface IssueTrialDto {
   /** Código que muestra la instalación (instalar.sh, licencia.sh o /licencia). */
   installationCode: string;
   email?: string;
+}
+
+export interface TrialInstallerDto {
+  documentNumber: string;
+  customerName: string;
+  email?: string;
+  version?: string;
 }
 
 export interface TrialRequester {
@@ -59,10 +68,68 @@ function slug(text: string): string {
 export class OnpremTrialsService {
   private readonly logger = new Logger(OnpremTrialsService.name);
 
-  constructor(@InjectRepository(OnpremTrialLicense) private readonly trials: Repository<OnpremTrialLicense>) {}
+  constructor(
+    @InjectRepository(OnpremTrialLicense) private readonly trials: Repository<OnpremTrialLicense>,
+    private readonly installers?: OnpremInstallersService,
+    @InjectRepository(OnpremTrialInstallerDownload) private readonly downloads?: Repository<OnpremTrialInstallerDownload>,
+  ) {}
 
   list(limit = 50) {
     return this.trials.find({ order: { createdAt: 'DESC' }, take: Math.min(Math.max(limit, 1), 200) });
+  }
+
+  listInstallerDownloads(limit = 50) {
+    return this.downloads!.find({ order: { createdAt: 'DESC' }, take: Math.min(Math.max(limit, 1), 200) });
+  }
+
+  /**
+   * Enlace del instalador para un cliente que va a probar InOut en sitio y aún
+   * no tiene contrato. Es el primer paso: con el paquete instala, obtiene el
+   * código de su instalación y con ese código se emite la licencia de prueba.
+   * El paquete solo no sirve sin licencia; aun así, se niega a quien ya usó su
+   * prueba (ese cliente lo recibe desde su contrato) y queda registro.
+   */
+  async deliverInstaller(dto: TrialInstallerDto, who: TrialRequester = {}) {
+    const documentNumber = normalizeDocument(dto?.documentNumber);
+    const customerName = String(dto?.customerName || '').trim().slice(0, 200);
+    const email = String(dto?.email || '').trim().slice(0, 255) || null;
+    if (documentNumber.length < 5) throw new BadRequestException('Indica el NIT o documento del cliente.');
+    if (!customerName) throw new BadRequestException('Indica el nombre o razón social del cliente.');
+
+    const used = await this.trials.findOne({ where: [{ documentNumber }] });
+    if (used) {
+      throw new ConflictException(
+        `El cliente con documento ${documentNumber} ya tuvo su licencia de prueba (emitida el ${new Date(used.createdAt).toISOString().slice(0, 10)}). ` +
+          'Si ya contrató, entrégale el instalador desde su contrato.',
+      );
+    }
+
+    const pkg = await this.installers!.pickPackage(dto?.version);
+    const { fileName, url, signatureUrl, urlExpiresAt } = await this.installers!.links(pkg);
+    await this.downloads!.insert({
+      documentNumber,
+      customerName,
+      email,
+      version: pkg.version,
+      sha256: pkg.sha256,
+      requestedBy: who.email || null,
+      requestedByUserId: who.userId || null,
+      ip: who.ip || null,
+      urlExpiresAt,
+    });
+    this.logger.log(`Instalador ${pkg.version} (prueba) para ${customerName} (${documentNumber})${who.email ? ` por ${who.email}` : ''}`);
+
+    return {
+      version: pkg.version,
+      fecha: pkg.fecha,
+      notas: pkg.notas || '',
+      sha256: pkg.sha256,
+      bytes: pkg.bytes,
+      fileName,
+      url,
+      signatureUrl,
+      urlExpiresAt: urlExpiresAt.toISOString(),
+    };
   }
 
   async issue(dto: IssueTrialDto, who: TrialRequester = {}) {

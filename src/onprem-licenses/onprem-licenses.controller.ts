@@ -3,7 +3,7 @@ import { ApiOperation } from '@nestjs/swagger';
 import { AdminAuthorizaGuard } from '../platform-costs/admin-authoriza.guard';
 import { IssueLicenseDto, OnpremLicensesService } from './onprem-licenses.service';
 import { InstallerRequester, OnpremInstallersService } from './onprem-installers.service';
-import { IssueTrialDto, OnpremTrialsService } from './onprem-trials.service';
+import { IssueTrialDto, OnpremTrialsService, TrialInstallerDto } from './onprem-trials.service';
 
 /** Quién hace la petición (el guard ya validó el token). */
 function requester(req: any): InstallerRequester {
@@ -27,6 +27,18 @@ export class OnpremLicensesController {
   @Post('trial')
   issueTrial(@Body() dto: IssueTrialDto, @Req() req: any) {
     return this.trials.issue(dto, requester(req));
+  }
+
+  @ApiOperation({ summary: 'Enlace del instalador (24–48 h) para un cliente en prueba, aún sin contrato; no a quien ya usó su prueba' })
+  @Post('trial/installer')
+  deliverTrialInstaller(@Body() dto: TrialInstallerDto, @Req() req: any) {
+    return this.trials.deliverInstaller(dto, requester(req));
+  }
+
+  @ApiOperation({ summary: 'Enlaces del instalador entregados a clientes en prueba (los más recientes primero)' })
+  @Get('trials/installers')
+  listTrialInstallers(@Query('limit') limit?: string) {
+    return this.trials.listInstallerDownloads(Number(limit) || 50);
   }
 
   @ApiOperation({ summary: 'Licencias de prueba emitidas (las más recientes primero)' })

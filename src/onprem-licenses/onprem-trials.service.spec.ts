@@ -79,6 +79,24 @@ describe('OnpremTrialsService', () => {
     await expect(svc.issue({ documentNumber: '900123456', customerName: 'A', installationCode: CODE })).rejects.toThrow('ONPREM_LICENSE_PRIVATE_KEY');
   });
 
+  it('entrega el enlace del instalador a un cliente nuevo y lo registra; no a quien ya usó su prueba', async () => {
+    const r = repo();
+    const downloads: any[] = [];
+    const installers: any = {
+      pickPackage: async (v?: string) => ({ version: v || '2026.12.18', fecha: '2026-12-18', archivo: 'inout/x.tar.gz', sha256: 'ab'.repeat(32), firma: 'f', bytes: 10 }),
+      links: async (pkg: any) => ({ fileName: `inout-onprem-${pkg.version}.tar.gz`, url: 'https://s3/firmado', signatureUrl: 'https://s3/firma', urlExpiresAt: new Date('2026-12-19T12:00:00Z') }),
+    };
+    const svc = new OnpremTrialsService(r as any, installers, { insert: async (x: any) => downloads.push(x) } as any);
+    const out = await svc.deliverInstaller({ documentNumber: '901.555.666-2', customerName: 'Moda Demo SAS' }, { email: 'admin@cyclonet.co' });
+    expect(out).toMatchObject({ version: '2026.12.18', url: 'https://s3/firmado', fileName: 'inout-onprem-2026.12.18.tar.gz' });
+    expect(downloads[0]).toMatchObject({ documentNumber: '901555666', version: '2026.12.18', requestedBy: 'admin@cyclonet.co' });
+
+    await svc.issue({ documentNumber: '901555666', customerName: 'Moda Demo SAS', installationCode: CODE });
+    await expect(svc.deliverInstaller({ documentNumber: '901555666-2', customerName: 'Moda Demo SAS' })).rejects.toThrow('ya tuvo su licencia de prueba');
+    await expect(svc.deliverInstaller({ documentNumber: '12', customerName: 'X' })).rejects.toThrow('documento');
+    expect(downloads).toHaveLength(1);
+  });
+
   it('normaliza documento y código', () => {
     expect(normalizeDocument('900.123.456-7')).toBe('900123456');
     expect(normalizeDocument('cc 1.020.304')).toBe('CC1020304');
