@@ -38,13 +38,19 @@ export default class InoutParametersSeed {
       {
         code: 'RETENCION_FUENTE',
         name: 'Retención en la Fuente (%)',
-        description: 'Porcentaje de retención en la fuente aplicable',
+        description: 'Tarifa general de retención en la fuente (p. ej. 2,5 % en compras). La usan las retenciones de InOut marcadas «tarifa del período»',
         dataType: 'number',
       },
       {
         code: 'RETENCION_ICA',
         name: 'Retención ICA (%)',
-        description: 'Porcentaje de retención de industria y comercio',
+        description: 'Tarifa de ReteICA de tu municipio en % (9,66 por mil = 0,966). La usan las retenciones de InOut marcadas «tarifa del período»',
+        dataType: 'number',
+      },
+      {
+        code: 'VALOR_UVT',
+        name: 'Valor de la UVT ($)',
+        description: 'Valor de la Unidad de Valor Tributario del año (lo fija la DIAN). Pasa a pesos las bases mínimas de las retenciones',
         dataType: 'number',
       },
 
