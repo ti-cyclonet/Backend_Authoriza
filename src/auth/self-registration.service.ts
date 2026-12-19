@@ -9,6 +9,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
   Logger,
+  HttpException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
@@ -2249,7 +2250,9 @@ export class SelfRegistrationService {
       );
     } catch (err) {
       this.logger.error(`Failed to send contact email: ${err.message}`);
-      throw new BadRequestException('No se pudo enviar el mensaje. Intenta de nuevo.');
+      // Fallo del envío (no de los datos): 503 con el mensaje para el visitante
+      if (err instanceof HttpException) throw err;
+      throw new ServiceUnavailableException('No se pudo enviar el mensaje. Intenta de nuevo.');
     }
 
     return { success: true, message: 'Mensaje enviado exitosamente.' };

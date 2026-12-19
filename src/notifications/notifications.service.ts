@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EmailTemplate } from './entities/email-template.entity';
@@ -1105,8 +1105,13 @@ ${CREDIT_REMINDER_HEADER}
       </div>`;
 
     const success = await this.mailService.send(to, `${fromQuoter ? '[Cotización]' : '[Contacto Web]'} ${plainSubject}`, html);
-    if (success) this.logger.log(`Contact form email sent from ${email}`);
-    return { success, message: success ? 'Email sent successfully' : 'Failed to send email' };
+    // Si el correo no sale, se responde con error: antes salía un 201 con
+    // success:false y la landing de InOut mostraba «¡Mensaje enviado!» igual,
+    // así que los mensajes se perdían sin que nadie se enterara. El motivo
+    // queda en el log de MailService («Failed to send email to …»).
+    if (!success) throw new ServiceUnavailableException('No pudimos enviar tu mensaje en este momento. Intenta de nuevo en unos minutos o escríbenos por WhatsApp.');
+    this.logger.log(`Contact form email sent from ${email}`);
+    return { success, message: 'Email sent successfully' };
   }
 
   /**
