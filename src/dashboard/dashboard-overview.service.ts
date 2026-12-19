@@ -77,6 +77,7 @@ export class DashboardOverviewService {
       billedSeriesRaw, collectedSeriesRaw,
       recentLogs, einvoicingRaw,
       newsContracts, newsInvoices, newsUsers, newsPayments,
+      onpremRaw,
     ] = await Promise.all([
       collected(monthStart, now),
       collected(prevMonthStart, monthStart),
@@ -162,6 +163,13 @@ export class DashboardOverviewService {
         .select(['i.id AS id', 'i.code AS code', 'i.status AS status', 'COALESCE(i.paidAmount, i.value) AS value', 'u.strUserName AS client'])
         .where('i.status IN (:...st)', { st: [InvoiceStatus.PAID, InvoiceStatus.PAYMENT_REPORTED] })
         .orderBy('COALESCE(i.paymentDate, i.updatedAt)', 'DESC').limit(NEWS_LIMIT).getRawMany(),
+      // Solicitudes de «InOut en mi servidor» que esperan el instalador o la licencia
+      this.userRepository.manager.query(
+        `SELECT id, "customerName" AS client, "documentNumber" AS document, email, status, "createdAt"
+           FROM onprem_trial_requests
+          WHERE status IN ('PENDING', 'INSTALLER_SENT')
+          ORDER BY "createdAt" DESC LIMIT 20`,
+      ).catch(() => []),
     ]);
 
     // Series: últimos 6 meses (facturado vs recaudado) y registros de 14 días
@@ -241,6 +249,16 @@ export class DashboardOverviewService {
           dataReady: !!r.issuerStatus && r.issuerStatus !== 'DATOS_INCOMPLETOS',
           numberingReady: r.numbering === true || r.numbering === 't',
         })),
+        // InOut en sitio: PENDING = falta enviar el instalador; INSTALLER_SENT = falta la licencia
+        onpremRequests: onpremRaw.map((r: any) => ({
+          id: r.id,
+          client: r.client,
+          document: r.document,
+          email: r.email,
+          status: r.status,
+          requestedAt: r.createdAt,
+          daysWaiting: Math.max(0, Math.floor((now.getTime() - new Date(r.createdAt).getTime()) / DAY_MS)),
+        })),
       },
       series: { months, signups: days },
       customers,
@@ -251,6 +269,7 @@ export class DashboardOverviewService {
         users: newsUsers.map((u) => ({ id: u.id, name: u.name })),
         // La clave incluye el estado: "pago reportado" y luego "pagada" son dos novedades
         payments: newsPayments.map((p) => ({ key: `${p.id}:${p.status}`, id: p.id, code: p.code, value: num(p.value), status: p.status, client: p.client })),
+        onpremRequests: onpremRaw.filter((r: any) => r.status === 'PENDING').map((r: any) => ({ id: r.id, client: r.client })),
       },
     };
   }

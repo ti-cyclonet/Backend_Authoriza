@@ -1,4 +1,5 @@
 import { ContractService } from '../contract/contract.service';
+import { OnpremRequestsService } from '../onprem-licenses/onprem-requests.service';
 import {
   Injectable,
   Optional,
@@ -76,6 +77,7 @@ export class SelfRegistrationService {
     private consentsService: ConsentsService,
     @Optional() private contractService?: ContractService,
     @Optional() private businessPartners?: BusinessPartnersService,
+    @Optional() private onpremRequests?: OnpremRequestsService,
   ) {}
 
   async register(dto: SelfRegisterDto, meta: RequestMeta = {}) {
@@ -2234,12 +2236,20 @@ export class SelfRegistrationService {
     return { contractId: created.id, status: created.status };
   }
 
-  async sendContactEmail(data: { name: string; email: string; phone?: string; subject?: string; message: string }) {
+  async sendContactEmail(data: { name: string; email: string; phone?: string; subject?: string; message: string; nit?: string; company?: string }) {
     const { name, email, phone, subject, message } = data;
 
     if (!name || !email || !message) {
       throw new BadRequestException('Nombre, email y mensaje son obligatorios.');
     }
+
+    // «InOut en mi servidor» con NIT y empresa: queda como solicitud pendiente
+    // en el panel de Authoriza (Contratos › Solicitudes en sitio). No frena el correo.
+    await this.onpremRequests?.registerFromLanding({
+      name, email, phone, subject, message,
+      nit: typeof data.nit === 'string' ? data.nit : undefined,
+      company: typeof data.company === 'string' ? data.company : undefined,
+    });
 
     try {
       await this.notificationsService.sendContactForm(
