@@ -22,6 +22,12 @@ describe('landing: formulario de contacto', () => {
     expect(mail.send).toHaveBeenCalledTimes(1);
     expect(mail.send.mock.calls[0][0]).toBe('ti.cyclonet@hotmail.com');
   });
+
+  it('si el correo no sale responde con error (no con «enviado»)', async () => {
+    const { mail, service } = nuevo();
+    mail.send.mockResolvedValue(false);
+    await expect(service.sendContactForm('Ana', 'ana@empresa.co', 'Hola', 'Mensaje')).rejects.toMatchObject({ status: 503 });
+  });
 });
 
 describe('landing: solicitud del cotizador', () => {
