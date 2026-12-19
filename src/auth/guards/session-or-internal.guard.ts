@@ -7,7 +7,7 @@ import { isInternalRequest } from '../../common/guards/internal-key.guard';
 /**
  * Guarda GLOBAL de Authoriza (APP_GUARD): ninguna ruta responde sin
  * identificarse. Deja pasar:
- * - las rutas marcadas `@Public()` (login, registro, landing, PDF del contrato…);
+ * - las rutas marcadas `@Public()` (login, registro, landing…);
  * - las llamadas de otros backends del ecosistema con la `x-internal-key`
  *   correcta (FactoNet, InOut, Kiri, Shotra, Magenta, Kotiza);
  * - cualquier petición con un JWT válido de Authoriza.
