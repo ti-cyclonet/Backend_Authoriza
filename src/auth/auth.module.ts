@@ -1,3 +1,4 @@
+import { OnpremLicensesModule } from '../onprem-licenses/onprem-licenses.module';
 import { BusinessPartnersModule } from '../business-partners/business-partners.module';
 import { InternalOrAdminGuard } from '../notifications/guards/internal-or-admin.guard';
 import { Module } from '@nestjs/common';
@@ -46,6 +47,7 @@ import { DocumentType } from '../document-types/entities/document-type.entity';
     ContractModule,
     UserRolesModule,
     BusinessPartnersModule,
+    OnpremLicensesModule,
     TypeOrmModule.forFeature([
       User,
       Contract,

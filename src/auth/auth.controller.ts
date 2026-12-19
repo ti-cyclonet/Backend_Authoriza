@@ -353,7 +353,7 @@ export class AuthController {
   @Public()
   @UseGuards(ContactRateLimitGuard)
   @Post('contact')
-  async contactForm(@Body() body: { name: string; email: string; phone?: string; subject?: string; message: string }) {
+  async contactForm(@Body() body: { name: string; email: string; phone?: string; subject?: string; message: string; nit?: string; company?: string }) {
     return this.selfRegistrationService.sendContactEmail(body);
   }
 
