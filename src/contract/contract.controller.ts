@@ -51,12 +51,17 @@ export class ContractController {
     return { pdfUrl };
   }
 
-  @Public()
+  /**
+   * PDF del contrato: solo con sesión y si el contrato es de la cuenta del
+   * usuario (o es administrador de facturación). Antes era público.
+   */
   @Get(':id/pdf/download')
   async downloadPDF(
     @Param('id') contractId: string,
+    @Req() req: any,
     @Res() res: Response,
   ) {
+    await this.scope.assertContractInAccount(req, contractId, BILLING_ADMINS);
     const contract = await this.contractService.findOne(contractId);
     if (!contract.pdfUrl) {
       res.status(404).json({ message: 'PDF not found for this contract' });
