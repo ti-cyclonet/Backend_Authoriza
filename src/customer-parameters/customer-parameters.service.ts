@@ -1,8 +1,18 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { CustomerParameter } from './entities/customer-parameter.entity';
 import { CreateCustomerParameterDto, UpdateCustomerParameterDto } from './dto/customer-parameter.dto';
+
+/**
+ * Quién pide: su cuenta (tenantId del JWT) y si es administrador de la
+ * plataforma. El catálogo tiene parámetros compartidos (tenantId null, los
+ * crea la plataforma) y los propios de cada cuenta, que solo ve esa cuenta.
+ */
+export interface ParameterScope {
+  account: string | undefined;
+  platformAdmin: boolean;
+}
 
 @Injectable()
 export class CustomerParametersService {
@@ -11,32 +21,42 @@ export class CustomerParametersService {
     private customerParameterRepository: Repository<CustomerParameter>,
   ) {}
 
-  async createParameter(createDto: CreateCustomerParameterDto, tenantId: string): Promise<CustomerParameter> {
-    const parameter = this.customerParameterRepository.create({ ...createDto, tenantId });
+  /** La plataforma crea compartidos; una cuenta, solo para ella. */
+  async createParameter(createDto: CreateCustomerParameterDto, scope: ParameterScope): Promise<CustomerParameter> {
+    if (!scope.platformAdmin && !scope.account) throw new ForbiddenException('No tienes permiso sobre este recurso.');
+    const tenantId = scope.platformAdmin ? null : scope.account!;
+    const parameter = this.customerParameterRepository.create({ ...createDto, tenantId: tenantId as any });
     return await this.customerParameterRepository.save(parameter);
   }
 
-  async findAll(tenantId: string | null): Promise<CustomerParameter[]> {
-    const where = tenantId ? { tenantId } : {};
-    return await this.customerParameterRepository.find({
-      where,
-      order: { createdAt: 'DESC' }
-    });
+  /** La plataforma ve todo; una cuenta, los compartidos y los suyos. */
+  async findAll(scope: ParameterScope): Promise<CustomerParameter[]> {
+    const where = scope.platformAdmin
+      ? {}
+      : scope.account
+        ? [{ tenantId: IsNull() }, { tenantId: scope.account }]
+        : { tenantId: IsNull() };
+    return await this.customerParameterRepository.find({ where: where as any, order: { createdAt: 'DESC' } });
   }
 
-  async updateParameter(id: string, updateDto: UpdateCustomerParameterDto): Promise<CustomerParameter> {
+  async updateParameter(id: string, updateDto: UpdateCustomerParameterDto, scope: ParameterScope): Promise<CustomerParameter> {
+    await this.ownedOrThrow(id, scope);
     await this.customerParameterRepository.update(id, updateDto);
-    const parameter = await this.customerParameterRepository.findOne({ where: { id } });
-    if (!parameter) {
-      throw new NotFoundException(`Parameter with ID ${id} not found`);
-    }
-    return parameter;
+    return (await this.customerParameterRepository.findOne({ where: { id } }))!;
   }
 
-  async deleteParameter(id: string): Promise<void> {
-    const result = await this.customerParameterRepository.delete(id);
-    if (result.affected === 0) {
-      throw new NotFoundException(`Parameter with ID ${id} not found`);
-    }
+  async deleteParameter(id: string, scope: ParameterScope): Promise<void> {
+    await this.ownedOrThrow(id, scope);
+    await this.customerParameterRepository.delete(id);
+  }
+
+  /** Un compartido solo lo cambia la plataforma; uno de cuenta, esa cuenta. Ajenos: 404. */
+  private async ownedOrThrow(id: string, scope: ParameterScope): Promise<CustomerParameter> {
+    const parameter = await this.customerParameterRepository.findOne({ where: { id } });
+    if (!parameter) throw new NotFoundException(`Parameter with ID ${id} not found`);
+    if (scope.platformAdmin) return parameter;
+    if (!parameter.tenantId) throw new ForbiddenException('Los parámetros compartidos solo los cambia la administración de Authoriza.');
+    if (parameter.tenantId !== scope.account) throw new NotFoundException(`Parameter with ID ${id} not found`);
+    return parameter;
   }
 }
