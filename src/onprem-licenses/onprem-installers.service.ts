@@ -164,6 +164,26 @@ export class OnpremInstallersService {
     }
   }
 
+  /** La versión pedida, o la última publicada. */
+  async pickPackage(version?: string): Promise<InstallerVersion> {
+    const catalog = await this.catalogOrFail();
+    const wanted = version || catalog.ultima;
+    const pkg = catalog.versiones.find((v) => v.version === wanted);
+    if (!pkg) throw new BadRequestException(wanted ? `La versión ${wanted} no está publicada.` : 'Todavía no hay instaladores publicados.');
+    return pkg;
+  }
+
+  /** Enlaces firmados de S3 del paquete y de su firma (vencen en 24–48 h). */
+  async links(pkg: InstallerVersion) {
+    const seconds = installerUrlSeconds();
+    const fileName = `inout-onprem-${pkg.version}.tar.gz`;
+    const url = await this.store.signedUrl(pkg.archivo, seconds, fileName);
+    const signatureUrl = pkg.firmaArchivo
+      ? await this.store.signedUrl(pkg.firmaArchivo, seconds, `${fileName}.firma`)
+      : null;
+    return { fileName, url, signatureUrl, urlExpiresAt: new Date(Date.now() + seconds * 1000) };
+  }
+
   /** Lo que la pantalla del contrato necesita para mostrar la opción. */
   async status(contractId: string) {
     const contract = await this.contractOrFail(contractId);
@@ -195,21 +215,12 @@ export class OnpremInstallersService {
     const reason = await this.blockReason(contract);
     if (reason) throw new ForbiddenException(reason);
 
-    const catalog = await this.catalogOrFail();
-    const wanted = dto?.version || catalog.ultima;
-    const pkg = catalog.versiones.find((v) => v.version === wanted);
-    if (!pkg) throw new BadRequestException(wanted ? `La versión ${wanted} no está publicada.` : 'Todavía no hay instaladores publicados.');
+    const pkg = await this.pickPackage(dto?.version);
 
     // Valida fechas y firma la licencia (falla antes de dar el enlace si algo no cuadra)
     const lic = await this.licenses.issue({ contractId, validUntil: dto?.validUntil }, who.email);
 
-    const seconds = installerUrlSeconds();
-    const fileName = `inout-onprem-${pkg.version}.tar.gz`;
-    const url = await this.store.signedUrl(pkg.archivo, seconds, fileName);
-    const signatureUrl = pkg.firmaArchivo
-      ? await this.store.signedUrl(pkg.firmaArchivo, seconds, `${fileName}.firma`)
-      : null;
-    const urlExpiresAt = new Date(Date.now() + seconds * 1000);
+    const { fileName, url, signatureUrl, urlExpiresAt } = await this.links(pkg);
 
     await this.downloads.save(
       this.downloads.create({
