@@ -23,9 +23,10 @@ export class MailService {
     @Optional() private readonly platformCosts?: PlatformCostsService,
   ) {}
 
-  async send(to: string, subject: string, html: string, meta?: MailUsageMeta, attachments?: MailAttachment[]): Promise<boolean> {
+  /** replyTo: a quién le llegan las respuestas (si no, a la cuenta remitente). */
+  async send(to: string, subject: string, html: string, meta?: MailUsageMeta, attachments?: MailAttachment[], replyTo?: string): Promise<boolean> {
     try {
-      await this.mailer.sendMail({ to, subject, html, ...(attachments?.length ? { attachments } : {}) });
+      await this.mailer.sendMail({ to, subject, html, ...(attachments?.length ? { attachments } : {}), ...(replyTo ? { replyTo } : {}) });
       this.logger.log(`Email sent to ${to} — "${subject}"`);
       this.platformCosts?.track({
         application: meta?.application || 'Authoriza',
