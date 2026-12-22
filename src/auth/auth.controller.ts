@@ -152,7 +152,7 @@ export class AuthController {
     };
   }
 
-  // ─── ¿Olvidaste tu contraseña? (InOut, FactoNet, Authoriza) ───
+  // ─── ¿Olvidaste tu contraseña? (InOut, FactoNet, Authoriza, Magenta) ───
 
   @ApiOperation({ summary: 'Envía al correo un enlace para restablecer la contraseña (misma respuesta exista o no la cuenta)' })
   @Public()
