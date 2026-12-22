@@ -37,6 +37,13 @@ export class CommissionScheme {
   @Column({ type: 'numeric', precision: 14, scale: 2, default: 0 })
   billingThreshold: string;
 
+  /**
+   * Tope de comisión por técnico y mes (COP); null = sin tope. En Magenta lo
+   * que termina cada técnico suma hasta aquí y el resto del mes no paga.
+   */
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true })
+  monthlyCap: string | null;
+
   /** Paquete de Authoriza con que se factura la comisión (p. ej. SHOTRA COMISIONES). */
   @Column({ type: 'uuid', nullable: true })
   packageId: string | null;

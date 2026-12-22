@@ -6,9 +6,10 @@
 /** Qué comisiones existen en el ecosistema: app → concepto. */
 export const COMMISSION_CATALOG = [
   // Shotra y Magenta no tienen planes: una sola tarifa (BASE) para todos.
-  { application: 'SHOTRA', concept: 'INTERMEDIACION', label: 'Shotra · Intermediación', plans: ['BASE'] },
-  { application: 'MAGENTA', concept: 'USO_HERRAMIENTA', label: 'Magenta · Uso de la herramienta', plans: ['BASE'] },
-  { application: 'INOUT', concept: 'PASARELA', label: 'InOut · Pasarela de pagos', plans: ['DEFAULT'] },
+  // monthlyCap: la app aplica un tope mensual por técnico (solo Magenta).
+  { application: 'SHOTRA', concept: 'INTERMEDIACION', label: 'Shotra · Intermediación', plans: ['BASE'], monthlyCap: false },
+  { application: 'MAGENTA', concept: 'USO_HERRAMIENTA', label: 'Magenta · Uso de la herramienta', plans: ['BASE'], monthlyCap: true },
+  { application: 'INOUT', concept: 'PASARELA', label: 'InOut · Pasarela de pagos', plans: ['DEFAULT'], monthlyCap: false },
 ] as const;
 
 export interface TierInput {
