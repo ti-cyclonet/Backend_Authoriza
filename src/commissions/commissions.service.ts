@@ -14,6 +14,7 @@ export interface SchemeInput {
   validFrom: string;
   validTo?: string | null;
   billingThreshold?: number;
+  monthlyCap?: number | null;
   packageId?: string | null;
   notes?: string | null;
   tiers: TierInput[];
@@ -29,6 +30,7 @@ export interface SchemeDto {
   validFrom: string;
   validTo: string | null;
   billingThreshold: number;
+  monthlyCap: number | null;
   packageId: string | null;
   notes: string | null;
   createdBy: string | null;
@@ -76,6 +78,7 @@ export class CommissionsService {
     const { tiers, error } = normalizeTiers(input.tiers, entry.plans);
     if (error) throw new BadRequestException(error);
     const billingThreshold = this.threshold(input.billingThreshold);
+    const monthlyCap = this.monthlyCap(input.monthlyCap, entry.monthlyCap);
     const packageId = this.packageId(input.packageId);
 
     const existing = await this.schemes.find({ where: { application, concept } });
@@ -102,6 +105,7 @@ export class CommissionsService {
         validFrom: input.validFrom,
         validTo: plan.validTo ?? null,
         billingThreshold: String(billingThreshold),
+        monthlyCap: monthlyCap == null ? null : String(monthlyCap),
         packageId,
         notes: input.notes ? String(input.notes).trim() || null : null,
         createdBy: who || null,
@@ -136,6 +140,10 @@ export class CommissionsService {
       scheme.name = name;
     }
     if (input.billingThreshold !== undefined) scheme.billingThreshold = String(this.threshold(input.billingThreshold));
+    if (input.monthlyCap !== undefined) {
+      const cap = this.monthlyCap(input.monthlyCap, entry.monthlyCap);
+      scheme.monthlyCap = cap == null ? null : String(cap);
+    }
     if (input.packageId !== undefined) scheme.packageId = this.packageId(input.packageId);
     if (input.notes !== undefined) scheme.notes = input.notes ? String(input.notes).trim() || null : null;
 
@@ -232,6 +240,15 @@ export class CommissionsService {
     return Math.round(n * 100) / 100;
   }
 
+  /** Vacío = sin tope. Cero no se acepta: sería no cobrar nada. */
+  private monthlyCap(v: unknown, allowed: boolean): number | null {
+    if (v == null || v === '') return null;
+    if (!allowed) throw new BadRequestException('Esta comisión no tiene tope mensual por técnico.');
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) throw new BadRequestException('El tope mensual debe ser mayor que cero. Déjelo vacío si no hay tope.');
+    return Math.round(n);
+  }
+
   private packageId(v: unknown): string | null {
     if (v == null || v === '') return null;
     if (typeof v !== 'string' || !UUID_RE.test(v)) throw new BadRequestException('El paquete no es válido.');
@@ -266,6 +283,7 @@ export class CommissionsService {
       validFrom: s.validFrom,
       validTo: s.validTo,
       billingThreshold: Number(s.billingThreshold),
+      monthlyCap: num(s.monthlyCap),
       packageId: s.packageId,
       notes: s.notes,
       createdBy: s.createdBy,

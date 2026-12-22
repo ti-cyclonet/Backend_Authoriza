@@ -122,6 +122,20 @@ describe('comisiones: servicio', () => {
     expect(dto.state).toBe('VIGENTE');
   });
 
+  it('tope mensual por técnico: solo en Magenta, vacío = sin tope, y nunca cero', async () => {
+    const { service } = crear([vigenteMagenta]);
+    expect((await service.active('MAGENTA', '2026-12')).monthlyCap).toBeNull();
+    const dto = await service.create(magenta({ monthlyCap: 50000 }));
+    expect(dto.monthlyCap).toBe(50000);
+    const futuro = crear([{ ...vigenteMagenta, validFrom: '2027-02', monthlyCap: '50000' }]).service;
+    expect((await futuro.update(vigenteMagenta.id, { name: 'Otro' })).monthlyCap).toBe(50000);
+    expect((await futuro.update(vigenteMagenta.id, { monthlyCap: '' as any })).monthlyCap).toBeNull();
+    await expect(futuro.update(vigenteMagenta.id, { monthlyCap: 0 })).rejects.toThrow(/mayor que cero/);
+    await expect(
+      crear().service.create(magenta({ application: 'SHOTRA', concept: 'INTERMEDIACION', validFrom: '2026-12', monthlyCap: 50000 })),
+    ).rejects.toThrow(/no tiene tope/);
+  });
+
   it('rechaza apps desconocidas', async () => {
     const { service } = crear();
     await expect(service.create(magenta({ application: 'OTRA' }))).rejects.toThrow(/desconocido/);
