@@ -14,8 +14,30 @@ const APP_LOGIN_URLS: Record<string, () => string> = {
   // Sin AUTHORIZA_LOGIN_URL: en producción (las otras URLs apuntan a cyclonet.com.co) va a auth.cyclonet.com.co
   authoriza: () => process.env.AUTHORIZA_LOGIN_URL
     || ((process.env.INOUT_LOGIN_URL || '').includes('cyclonet.com.co') ? 'https://auth.cyclonet.com.co/login' : 'http://localhost:4200/login'),
+  // Mismo respaldo que el correo de verificación (auth.controller, MAGENTA_LOGIN_URL)
+  magenta: () => process.env.MAGENTA_LOGIN_URL || 'https://magenta.cyclonet.com.co/login',
 };
-const APP_NAMES: Record<string, string> = { inout: 'InOut', factonet: 'FactoNet', authoriza: 'Authoriza' };
+const APP_NAMES: Record<string, string> = { inout: 'InOut', factonet: 'FactoNet', authoriza: 'Authoriza', magenta: 'Magenta' };
+
+/** Texto del correo. La marca Magenta trata siempre de usted; las demás, de tú. */
+const TEXTS = {
+  tu: {
+    subject: 'Restablece tu contraseña — CycloNet',
+    title: 'Restablece tu contraseña',
+    request: 'Recibimos una solicitud para restablecer la contraseña de tu cuenta CycloNet',
+    button: 'Crear nueva contraseña',
+    expiry: 'El enlace vence en 1 hora y sirve una sola vez. Tu nueva contraseña aplica en todas las aplicaciones CycloNet.',
+    ignore: 'Si no lo solicitaste, ignora este correo: tu contraseña seguirá igual.',
+  },
+  usted: {
+    subject: 'Restablezca su contraseña — CycloNet',
+    title: 'Restablezca su contraseña',
+    request: 'Recibimos una solicitud para restablecer la contraseña de su cuenta CycloNet',
+    button: 'Crear nueva contraseña',
+    expiry: 'El enlace vence en 1 hora y sirve una sola vez. Su nueva contraseña aplica en todas las aplicaciones CycloNet.',
+    ignore: 'Si no la solicitó, ignore este correo: su contraseña seguirá igual.',
+  },
+};
 
 const TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hora
 const RESEND_WAIT_MS = 60 * 1000; // un correo por minuto por cuenta
@@ -24,7 +46,7 @@ const hashToken = (token: string) => createHash('sha256').update(token).digest('
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /**
- * "¿Olvidaste tu contraseña?" para InOut, FactoNet y Authoriza.
+ * "¿Olvidaste tu contraseña?" para InOut, FactoNet, Authoriza y Magenta.
  *
  * 1. forgot: envía al correo un enlace con un token aleatorio de un solo uso
  *    (1 hora). Se guarda solo su SHA-256. La respuesta es la misma exista o
@@ -68,15 +90,16 @@ export class PasswordRecoveryService {
     const base = APP_LOGIN_URLS[appKey]().replace(/\/login\/?$/, '');
     const link = `${base}/reset-password?token=${token}`;
     const appName = APP_NAMES[appKey];
+    const t = appKey === 'magenta' ? TEXTS.usted : TEXTS.tu;
     const html = `
 <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1f2937">
-  <h2 style="color:#0b3d91;margin:0 0 12px">Restablece tu contraseña</h2>
-  <p>Recibimos una solicitud para restablecer la contraseña de tu cuenta CycloNet (<b>${esc(userName)}</b>) desde ${esc(appName)}.</p>
-  <p style="margin:24px 0"><a href="${esc(link)}" style="background:#f97316;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">Crear nueva contraseña</a></p>
-  <p style="font-size:13px;color:#6b7280">El enlace vence en 1 hora y sirve una sola vez. Tu nueva contraseña aplica en todas las aplicaciones CycloNet.</p>
-  <p style="font-size:13px;color:#6b7280">Si no lo solicitaste, ignora este correo: tu contraseña seguirá igual.</p>
+  <h2 style="color:#0b3d91;margin:0 0 12px">${t.title}</h2>
+  <p>${t.request} (<b>${esc(userName)}</b>) desde ${esc(appName)}.</p>
+  <p style="margin:24px 0"><a href="${esc(link)}" style="background:#f97316;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">${t.button}</a></p>
+  <p style="font-size:13px;color:#6b7280">${t.expiry}</p>
+  <p style="font-size:13px;color:#6b7280">${t.ignore}</p>
 </div>`;
-    const sent = await this.mailService.send(userName, 'Restablece tu contraseña — CycloNet', html, { application: appName });
+    const sent = await this.mailService.send(userName, t.subject, html, { application: appName });
     if (!sent) this.logger.warn(`No se pudo enviar el enlace de recuperación a ${userName}`);
     return { message: PasswordRecoveryService.GENERIC_MESSAGE };
   }

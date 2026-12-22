@@ -38,6 +38,27 @@ describe('PasswordRecoveryService', () => {
     expect(html).not.toContain('a%40x.com');
   });
 
+  it('desde Magenta, el enlace va a Magenta y el correo trata de usted', async () => {
+    const previous = process.env.MAGENTA_LOGIN_URL;
+    delete process.env.MAGENTA_LOGIN_URL;
+    try {
+      const { svc, mail } = setup({ id: 'u1', strUserName: 'a@x.com', strStatus: 'ACTIVE' });
+      await svc.forgot('a@x.com', 'magenta');
+      const [, subject, html] = mail.send.mock.calls[0];
+      expect(html).toMatch(/https:\/\/magenta\.cyclonet\.com\.co\/reset-password\?token=[a-f0-9]{64}/);
+      expect(subject).toContain('Restablezca su contraseña');
+      expect(html).not.toMatch(/\b(tu|tus|solicitaste|ignora)\b/i);
+    } finally {
+      if (previous !== undefined) process.env.MAGENTA_LOGIN_URL = previous;
+    }
+  });
+
+  it('las demás apps conservan su correo', async () => {
+    const { svc, mail } = setup({ id: 'u1', strUserName: 'a@x.com', strStatus: 'ACTIVE' });
+    await svc.forgot('a@x.com', 'factonet');
+    expect(mail.send.mock.calls[0][1]).toBe('Restablece tu contraseña — CycloNet');
+  });
+
   it('no reenvía si el último enlace se pidió hace menos de un minuto', async () => {
     const { svc, mail } = setup({ id: 'u1', strUserName: 'a@x.com', dtmResetTokenExpires: new Date(Date.now() + 60 * 60 * 1000 - 10_000) });
     await svc.forgot('a@x.com');
