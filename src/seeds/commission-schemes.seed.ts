@@ -3,6 +3,9 @@ import { CommissionScheme, CommissionTier } from '../commissions/entities/commis
 import { Package } from '../package/entities/package.entity';
 import { periodOf } from '../commissions/commission-rules';
 
+/** Tope mensual por técnico en Magenta, decidido el 22 de diciembre de 2026. */
+const MAGENTA_MONTHLY_CAP = 50000;
+
 /**
  * Esquemas de comisión iniciales, con los valores que cada app usaba por su
  * cuenta. Solo crea el esquema de una app si todavía no tiene ninguno: lo que
@@ -22,6 +25,7 @@ const DEFAULTS = [
     concept: 'USO_HERRAMIENTA',
     name: 'Magenta: comisión por OT terminada',
     billingThreshold: 12000,
+    monthlyCap: MAGENTA_MONTHLY_CAP,
     packageName: 'MAGENTA COMISIONES',
     tiers: [{ planKey: 'BASE', ratePercent: 2, maxFee: 10000 }],
   },
@@ -59,6 +63,16 @@ export default class CommissionSchemesSeed {
       [validFrom],
     );
 
+    // Tope mensual por técnico de Magenta: se pone una sola vez, en el esquema
+    // vigente y los futuros. Si algún esquema ya tiene tope, el administrador
+    // manda y no se toca nada.
+    await dataSource.query(
+      `UPDATE commission_schemes SET "monthlyCap" = $1
+        WHERE application = 'MAGENTA' AND ("validTo" IS NULL OR "validTo" >= $2)
+          AND NOT EXISTS (SELECT 1 FROM commission_schemes c WHERE c.application = 'MAGENTA' AND c."monthlyCap" IS NOT NULL)`,
+      [MAGENTA_MONTHLY_CAP, validFrom],
+    );
+
     for (const d of DEFAULTS) {
       const count = await schemes.count({ where: { application: d.application, concept: d.concept } });
       if (count > 0) {
@@ -86,6 +100,7 @@ export default class CommissionSchemesSeed {
           validFrom,
           validTo: null,
           billingThreshold: String(d.billingThreshold),
+          monthlyCap: 'monthlyCap' in d ? String(d.monthlyCap) : null,
           packageId: pkg?.id ?? null,
           notes: 'Valores iniciales (los que la app usaba por su cuenta).',
           createdBy: 'seed',
