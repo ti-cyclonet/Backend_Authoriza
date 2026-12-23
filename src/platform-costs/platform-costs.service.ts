@@ -5,11 +5,13 @@ import { Between, DataSource, Repository } from 'typeorm';
 import {
   PlatformCostDaily, PlatformCostSettings, PlatformRate, PlatformSnapshot, PlatformUsageDaily,
 } from './entities/platform-cost.entities';
-import { AWS_APP_TAG, fetchAwsDailyCosts, fetchCloudinaryUsage } from './providers';
+import { AWS_APP_TAG, fetchAwsDailyCosts, fetchCloudinaryUsage, fetchTrm } from './providers';
 
 /** Aplicaciones del ecosistema (nombres como en Package.targetApplication). */
-export const APPLICATIONS = ['Authoriza', 'Inout', 'FactoNet', 'Shotra', 'Kiri'] as const;
-export const PLATFORMS = ['AWS', 'CLOUDINARY', 'BELVO'] as const;
+export const APPLICATIONS = ['Authoriza', 'Inout', 'FactoNet', 'Shotra', 'Kiri', 'Magenta', 'Kotiza'] as const;
+export const PLATFORMS = ['AWS', 'CLOUDINARY', 'GEMINI'] as const;
+/** Plataformas que ya no se usan: su historial queda en la base, pero no se muestran. */
+const RETIRED_PLATFORMS = ['BELVO'];
 
 export interface UsageEventInput {
   application: string;
@@ -22,7 +24,9 @@ export interface UsageEventInput {
 
 const DEFAULT_RATES: PlatformRate[] = [
   { platform: 'SES', metric: 'emails', label: 'Amazon SES · por correo', usdPerUnit: 0.0001 },
-  { platform: 'BELVO', metric: 'api_calls', label: 'Belvo · por llamada', usdPerUnit: 0 },
+  // En 0 mientras se use la capa gratuita de Google AI: se mide el consumo sin inventar un costo
+  { platform: 'GEMINI', metric: 'input_mtok', label: 'Gemini · por millón de tokens de entrada', usdPerUnit: 0 },
+  { platform: 'GEMINI', metric: 'output_mtok', label: 'Gemini · por millón de tokens de salida', usdPerUnit: 0 },
 ];
 
 /**
@@ -33,8 +37,31 @@ const DEFAULT_RATES: PlatformRate[] = [
 export function appFromTag(tag: string): string {
   const t = String(tag || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
   if (!t) return '-';
-  const alias: Record<string, string> = { kirifinance: 'Kiri', aidcash: 'Kiri' };
+  const alias: Record<string, string> = { kirifinance: 'Kiri', aidcash: 'Kiri', cotizador: 'Kotiza' };
   return alias[t] || APPLICATIONS.find((a) => a.toLowerCase() === t) || '-';
+}
+
+/** App a la que se carga un consumo; si no se reconoce, a Authoriza (para no perder su costo). */
+const usageApp = (name: string) => {
+  const app = appFromTag(name);
+  return app === '-' ? 'Authoriza' : app;
+};
+
+/**
+ * Reparto de AWS con todas las apps. Si las apps guardadas van por partes
+ * iguales (nadie lo ha ajustado), las nuevas entran al reparto igual; si ya se
+ * personalizó, se respeta y las nuevas quedan en 0 hasta que se configuren.
+ */
+export function completeAllocation(saved: Record<string, number> | null | undefined): Record<string, number> {
+  const alloc = saved || {};
+  const missing = APPLICATIONS.filter((a) => alloc[a] === undefined);
+  if (!missing.length) return alloc;
+  const values = Object.values(alloc).map(num);
+  if (values.every((v) => v === values[0])) {
+    const base = Math.floor(100 / APPLICATIONS.length);
+    return Object.fromEntries(APPLICATIONS.map((a, i) => [a, i === 0 ? 100 - base * (APPLICATIONS.length - 1) : base]));
+  }
+  return { ...alloc, ...Object.fromEntries(missing.map((a) => [a, 0])) };
 }
 
 const num = (v: any) => {
@@ -60,9 +87,9 @@ function monthRange(month: string) {
 /**
  * Consumo y costos de plataformas externas por aplicación y cliente:
  * - Consumo medido: las apps reportan sus eventos (subidas a Cloudinary,
- *   correos, llamadas a Belvo) y Authoriza los acumula por día.
+ *   correos, llamadas y tokens de Gemini) y Authoriza los acumula por día.
  * - Costo real: AWS Cost Explorer (por servicio, diario) y el uso del plan
- *   de Cloudinary, sincronizados una vez al día.
+ *   de Cloudinary, sincronizados una vez al día, igual que la TRM oficial.
  * El costo de AWS etiquetado con la app (etiqueta AWS_APP_TAG, p. ej. la app de
  * Amplify de cada frontend) va directo a esa app; la infraestructura compartida
  * sin etiqueta se reparte según porcentajes configurables. SES y Cloudinary
@@ -71,6 +98,7 @@ function monthRange(month: string) {
 @Injectable()
 export class PlatformCostsService {
   private readonly logger = new Logger(PlatformCostsService.name);
+  private trmTriedAt = 0;
 
   constructor(
     @InjectRepository(PlatformUsageDaily) private readonly usageRepo: Repository<PlatformUsageDaily>,
@@ -121,17 +149,19 @@ export class PlatformCostsService {
         usdToCop: 4000,
         rates: DEFAULT_RATES,
         budgets: {},
-        awsAllocation: Object.fromEntries(APPLICATIONS.map((a) => [a, 20])),
+        awsAllocation: completeAllocation({}),
         cloudinaryMonthlyUsd: 0,
         cloudinaryUsdPerCredit: 0,
       }));
     }
     // Asegura que existan las tarifas por defecto nuevas
-    const rates = [...(s.rates || [])];
+    const rates = (s.rates || []).filter((r) => !RETIRED_PLATFORMS.includes(r.platform));
     for (const d of DEFAULT_RATES) {
       if (!rates.some((r) => r.platform === d.platform && r.metric === d.metric)) rates.push(d);
     }
     s.rates = rates;
+    s.awsAllocation = completeAllocation(s.awsAllocation);
+    s.budgets = Object.fromEntries(Object.entries(s.budgets || {}).filter(([p]) => !RETIRED_PLATFORMS.includes(p)));
     s.usdToCop = num(s.usdToCop);
     s.cloudinaryMonthlyUsd = num(s.cloudinaryMonthlyUsd);
     s.cloudinaryUsdPerCredit = num(s.cloudinaryUsdPerCredit);
@@ -161,29 +191,21 @@ export class PlatformCostsService {
   // ═══════════════ Sincronización de costos reales ═══════════════
 
   /**
-   * AWS Cost Explorer cobra ~USD 0,01 por consulta: mientras arrancan en firme
-   * los arriendos a clientes se consulta una vez por semana (lunes 6:00 a. m.,
-   * hora de Colombia). El botón "Sincronizar ahora" sigue disponible.
+   * Todos los días a las 6:00 a. m. (hora de Colombia). AWS Cost Explorer
+   * cobra ~USD 0,01 por página consultada; Cloudinary y la TRM no cuestan.
    */
-  @Cron('0 6 * * 1', { timeZone: 'America/Bogota' })
-  async weeklyAwsSync() {
-    const result = await this.sync({ aws: true, cloudinary: false });
-    this.logger.log(`Sincronización semanal de AWS: ${JSON.stringify(result)}`);
-  }
-
-  /** La API de uso de Cloudinary no tiene costo: se lee todos los días. */
   @Cron('0 6 * * *', { timeZone: 'America/Bogota' })
-  async dailyCloudinarySync() {
-    const result = await this.sync({ aws: false, cloudinary: true });
-    this.logger.log(`Sincronización diaria de Cloudinary: ${JSON.stringify(result)}`);
+  async dailySync() {
+    const result = await this.sync();
+    this.logger.log(`Sincronización diaria de plataformas: ${JSON.stringify(result)}`);
   }
 
-  async sync(opts: { aws?: boolean; cloudinary?: boolean } = { aws: true, cloudinary: true }) {
+  async sync(opts: { aws?: boolean; cloudinary?: boolean; trm?: boolean } = { aws: true, cloudinary: true, trm: true }) {
     const result: Record<string, string> = {};
     const today = todayCo();
     const { start, prev } = monthRange(today.slice(0, 7));
-    // Con consulta semanal, la primera semana del mes aún trae días (y ajustes)
-    // del mes anterior: se refresca también. Si el mes anterior no tiene datos
+    // La primera semana del mes AWS aún ajusta días del mes anterior: se refresca
+    // también. Si el mes anterior no tiene datos
     // (p. ej. la primera sincronización), también se trae: es la misma consulta.
     let from = Number(today.slice(8, 10)) <= 7 ? `${prev}-01` : start;
 
@@ -231,7 +253,35 @@ export class PlatformCostsService {
         result.CLOUDINARY = `error: ${(err as Error).message}`;
       }
     }
+
+    if (opts.trm) {
+      this.trmTriedAt = Date.now();
+      try {
+        const trm = await fetchTrm(today);
+        await this.saveSnapshot('TRM', trm, null);
+        result.TRM = `ok (${trm.value})`;
+      } catch (err) {
+        await this.saveSnapshot('TRM', {}, (err as Error).message);
+        result.TRM = `error: ${(err as Error).message}`;
+      }
+    }
     return result;
+  }
+
+  /**
+   * Tasa para mostrar en pesos: la TRM oficial. Si la guardada no cubre hoy, se
+   * vuelve a consultar (máximo cada 10 min); si nunca se ha podido leer, se
+   * usa la tasa manual de la configuración.
+   */
+  private async exchangeRate(settings: PlatformCostSettings): Promise<{ value: number; source: 'TRM' | 'manual'; date: string | null }> {
+    let snap = await this.snapshotRepo.findOne({ where: { platform: 'TRM' } });
+    const covers = (s: PlatformSnapshot | null) => String(s?.data?.until || '') >= todayCo();
+    if (!covers(snap) && Date.now() - this.trmTriedAt > 10 * 60_000) {
+      await this.sync({ trm: true });
+      snap = await this.snapshotRepo.findOne({ where: { platform: 'TRM' } });
+    }
+    const value = num(snap?.data?.value);
+    return value > 0 ? { value, source: 'TRM', date: snap?.data?.date || null } : { value: settings.usdToCop, source: 'manual', date: null };
   }
 
   private async saveSnapshot(platform: string, data: any, error: string | null) {
@@ -268,21 +318,29 @@ export class PlatformCostsService {
     const awsDirectTotal = [...awsDirect.values()].reduce((a, b) => a + b, 0);
     // Infraestructura compartida (sin etiqueta), la que se reparte por porcentajes
     const awsShared = hasAws ? Math.max(0, awsTotal - sesReal - awsDirectTotal) : 0;
-    // Último día con costo de AWS (con sincronización semanal va rezagado)
+    // Último día con costo de AWS (el día en curso aún no está consolidado)
     const awsLastDay = costs.filter((c) => c.platform === 'AWS').reduce((m, c) => (String(c.day) > m ? String(c.day) : m), '');
 
     // ── Consumo medido ──
     const sumBy = (platform: string, metric: string, key: 'application' | 'tenantKey') => {
       const m = new Map<string, number>();
       usage.filter((u) => u.platform === platform && u.metric === metric)
-        .forEach((u) => m.set(u[key], (m.get(u[key]) || 0) + num(u.quantity)));
+        .forEach((u) => {
+          const k = key === 'application' ? usageApp(u.application) : u.tenantKey;
+          m.set(k, (m.get(k) || 0) + num(u.quantity));
+        });
       return m;
     };
     const total = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
     const emailsByApp = sumBy('SES', 'emails', 'application');
     const bytesByApp = sumBy('CLOUDINARY', 'upload_bytes', 'application');
     const uploadsByApp = sumBy('CLOUDINARY', 'uploads', 'application');
-    const belvoByApp = sumBy('BELVO', 'api_calls', 'application');
+    const aiCallsByApp = sumBy('GEMINI', 'calls', 'application');
+    const aiInByApp = sumBy('GEMINI', 'input_tokens', 'application');
+    const aiOutByApp = sumBy('GEMINI', 'output_tokens', 'application');
+    // Tarifas por millón de tokens
+    const aiInRate = rate('GEMINI', 'input_mtok') / 1e6;
+    const aiOutRate = rate('GEMINI', 'output_mtok') / 1e6;
 
     // SES: real si AWS lo reporta; si no, estimado por correo
     const sesEstimated = total(emailsByApp) * rate('SES', 'emails');
@@ -293,7 +351,7 @@ export class PlatformCostsService {
     const credits = num(cloudSnap?.data?.credits?.usage);
     const cloudinaryCost = settings.cloudinaryMonthlyUsd > 0 ? settings.cloudinaryMonthlyUsd : credits * settings.cloudinaryUsdPerCredit;
 
-    const belvoCost = total(belvoByApp) * rate('BELVO', 'api_calls');
+    const aiCost = total(aiInByApp) * aiInRate + total(aiOutByApp) * aiOutRate;
 
     // ── Reparto por aplicación ──
     const allocTotal = Object.values(settings.awsAllocation || {}).reduce((a, b) => a + num(b), 0) || 1;
@@ -308,8 +366,8 @@ export class PlatformCostsService {
       const aws = awsDirectUsd + awsSharedUsd;
       const ses = sesCost * share(emailsByApp, app);
       const cloud = cloudinaryCost * share(cloudBasis, app);
-      const belvo = (belvoByApp.get(app) || 0) * rate('BELVO', 'api_calls');
-      return { application: app, awsUsd: round(aws), awsDirectUsd: round(awsDirectUsd), awsSharedUsd: round(awsSharedUsd), sesUsd: round(ses), cloudinaryUsd: round(cloud), belvoUsd: round(belvo), totalUsd: round(aws + ses + cloud + belvo) };
+      const ai = (aiInByApp.get(app) || 0) * aiInRate + (aiOutByApp.get(app) || 0) * aiOutRate;
+      return { application: app, awsUsd: round(aws), awsDirectUsd: round(awsDirectUsd), awsSharedUsd: round(awsSharedUsd), sesUsd: round(ses), cloudinaryUsd: round(cloud), aiUsd: round(ai), aiCalls: aiCallsByApp.get(app) || 0, totalUsd: round(aws + ses + cloud + ai) };
     });
 
     // ── Por cliente (solo lo atribuible por consumo medido) ──
@@ -323,7 +381,8 @@ export class PlatformCostsService {
     const cloudBasisMetric = total(bytesByApp) > 0 ? 'upload_bytes' : 'uploads';
     const cloudBasisTotal = total(cloudBasis);
     addTenant('CLOUDINARY', cloudBasisMetric, cloudBasisTotal > 0 ? cloudinaryCost / cloudBasisTotal : 0);
-    addTenant('BELVO', 'api_calls', rate('BELVO', 'api_calls'));
+    addTenant('GEMINI', 'input_tokens', aiInRate);
+    addTenant('GEMINI', 'output_tokens', aiOutRate);
 
     return {
       range: { start, last, next },
@@ -331,7 +390,7 @@ export class PlatformCostsService {
       platforms: {
         AWS: { costUsd: round(hasAws ? awsTotal : sesEstimated), estimated: !hasAws, taggedUsd: round(awsDirectTotal), sharedUsd: round(awsShared), services: [...awsByService.entries()].map(([service, usd]) => ({ service, usd: round(usd) })).sort((a, b) => b.usd - a.usd) },
         CLOUDINARY: { costUsd: round(cloudinaryCost), estimated: settings.cloudinaryMonthlyUsd <= 0, credits },
-        BELVO: { costUsd: round(belvoCost), estimated: true },
+        GEMINI: { costUsd: round(aiCost), estimated: true, withoutRate: !(aiInRate > 0 || aiOutRate > 0) },
       },
       byApplication,
       tenantCosts: tenants,
@@ -339,12 +398,16 @@ export class PlatformCostsService {
         emails: emailsTotal,
         uploads: total(uploadsByApp),
         uploadBytes: total(bytesByApp),
-        belvoCalls: total(belvoByApp),
+        aiCalls: total(aiCallsByApp),
+        aiTokens: total(aiInByApp) + total(aiOutByApp),
       },
     };
   }
 
-  /** Ingresos facturados en el mes (COP) por aplicación y por cliente. */
+  /**
+   * Ingresos del mes (COP) por aplicación y por cliente: lo facturado (por
+   * fecha de emisión) y lo cobrado (facturas pagadas, por fecha de pago).
+   */
   private async revenue(start: string, last: string) {
     const byApp: any[] = await this.dataSource.query(
       `SELECT COALESCE(p."targetApplication", 'Authoriza') AS app, COALESCE(SUM(i.value), 0) AS total
@@ -362,7 +425,26 @@ export class PlatformCostsService {
         GROUP BY 1`,
       [start, last],
     ).catch(() => []);
+    const paid: any[] = await this.dataSource.query(
+      `SELECT COALESCE(p."targetApplication", 'Authoriza') AS app, i."userId" AS "userId",
+              SUM(COALESCE(i."paidAmount", i.value)) AS total
+         FROM invoices i
+         LEFT JOIN contract c ON c.id = i."contractId"
+         LEFT JOIN package p ON p.id = c."packageId"
+        WHERE i.status = 'Paid' AND COALESCE(i."paymentDate", i."updatedAt"::date) BETWEEN $1 AND $2
+        GROUP BY 1, 2`,
+      [start, last],
+    ).catch((err) => { this.logger.warn(`No se pudo leer lo cobrado: ${err.message}`); return []; });
+    const collectedByApp = new Map<string, number>();
+    const collectedByUser = new Map<string, number>();
+    for (const r of paid) {
+      const app = String(r.app).toLowerCase();
+      collectedByApp.set(app, (collectedByApp.get(app) || 0) + num(r.total));
+      collectedByUser.set(r.userId, (collectedByUser.get(r.userId) || 0) + num(r.total));
+    }
     return {
+      collectedByApp,
+      collectedByUser,
       byApp: new Map(byApp.map((r) => [String(r.app).toLowerCase(), num(r.total)])),
       byUser: new Map(byUser.map((r) => [r.userId, num(r.total)])),
     };
@@ -393,7 +475,8 @@ export class PlatformCostsService {
 
     const [cur, previous] = await Promise.all([this.computeMonth(m, settings), this.computeMonth(prev, settings)]);
     const rev = await this.revenue(cur.range.start, cur.range.last);
-    const fx = settings.usdToCop;
+    const exchange = await this.exchangeRate(settings);
+    const fx = exchange.value;
 
     // Plan fijo (Cloudinary) no se proyecta; lo variable sí
     // AWS se proyecta sobre los días que ya trae Cost Explorer, no sobre los transcurridos
@@ -422,13 +505,15 @@ export class PlatformCostsService {
         taggedUsd: c.taggedUsd ?? undefined,
         sharedUsd: c.sharedUsd ?? undefined,
         credits: c.credits ?? undefined,
+        withoutRate: c.withoutRate ?? undefined,
       };
     });
 
     const byApplication = cur.byApplication.map((a) => {
       const revenueCop = rev.byApp.get(a.application.toLowerCase()) || 0;
       const costCop = round(a.totalUsd * fx, 0);
-      return { ...a, costCop, revenueCop, marginCop: round(revenueCop - costCop, 0), marginPct: revenueCop > 0 ? round(((revenueCop - costCop) / revenueCop) * 100, 1) : null };
+      const collectedCop = rev.collectedByApp.get(a.application.toLowerCase()) || 0;
+      return { ...a, costCop, revenueCop, collectedCop, marginCop: round(revenueCop - costCop, 0), marginPct: revenueCop > 0 ? round(((revenueCop - costCop) / revenueCop) * 100, 1) : null };
     });
 
     const topIds = [...cur.tenantCosts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => id);
@@ -436,7 +521,8 @@ export class PlatformCostsService {
     const topTenants = topIds.map((id) => {
       const costUsd = round(cur.tenantCosts.get(id) || 0, 4);
       const revenueCop = rev.byUser.get(id) || 0;
-      return { tenantId: id, name: names.get(id) || id, costUsd, costCop: round(costUsd * fx, 0), revenueCop, marginCop: round(revenueCop - costUsd * fx, 0) };
+      const collectedCop = rev.collectedByUser.get(id) || 0;
+      return { tenantId: id, name: names.get(id) || id, costUsd, costCop: round(costUsd * fx, 0), revenueCop, collectedCop, marginCop: round(revenueCop - costUsd * fx, 0) };
     });
 
     const [awsSnap, cloudSnap] = await Promise.all([
@@ -451,12 +537,14 @@ export class PlatformCostsService {
       daysElapsed,
       daysInMonth,
       usdToCop: fx,
+      exchange,
       totals: {
         costUsd: totalUsd,
         costCop: round(totalUsd * fx, 0),
         previousUsd: round(platforms.reduce((s, p) => s + p.previousUsd, 0)),
         projectedUsd: round(platforms.reduce((s, p) => s + p.projectedUsd, 0)),
         revenueCop: round([...rev.byApp.values()].reduce((a, b) => a + b, 0), 0),
+        collectedCop: round([...rev.collectedByApp.values()].reduce((a, b) => a + b, 0), 0),
       },
       platforms,
       byApplication,

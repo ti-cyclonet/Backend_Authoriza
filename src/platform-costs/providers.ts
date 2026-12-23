@@ -86,3 +86,18 @@ export async function fetchCloudinaryUsage(): Promise<any> {
   });
   return cloudinary.api.usage();
 }
+
+const TRM_URL = 'https://www.datos.gov.co/resource/32sa-8pi3.json';
+
+/** TRM oficial (Superintendencia Financiera, datos abiertos) vigente en `day` (AAAA-MM-DD). */
+export async function fetchTrm(day: string): Promise<{ value: number; date: string; until: string }> {
+  // Se publica la víspera: se pide la vigente ese día, no la última publicada
+  const q = new URLSearchParams({ $where: `vigenciadesde <= '${day}T00:00:00'`, $order: 'vigenciadesde DESC', $limit: '1' });
+  const res = await fetch(`${TRM_URL}?${q}`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`TRM: HTTP ${res.status}`);
+  const [row] = (await res.json()) as any[];
+  const value = parseFloat(row?.valor);
+  if (!(value > 0)) throw new Error('TRM: sin valor');
+  const date = String(row.vigenciadesde || '').slice(0, 10);
+  return { value, date, until: String(row.vigenciahasta || date).slice(0, 10) };
+}

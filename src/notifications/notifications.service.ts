@@ -127,6 +127,8 @@ export class NotificationsService {
     if (code.startsWith('SHOTRA_')) return 'Shotra';
     if (code.startsWith('KIRI_')) return 'Kiri';
     if (code.startsWith('FACTONET_')) return 'FactoNet';
+    if (code.startsWith('MAGENTA_')) return 'Magenta';
+    if (code.startsWith('KOTIZA_')) return 'Kotiza';
     if (code.startsWith('INOUT_') || code.startsWith('MARKETPLACE_') || code.startsWith('CREDIT_')) return 'Inout';
     return 'Authoriza';
   }
