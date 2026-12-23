@@ -3,7 +3,7 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique
 /**
  * Consumo medido por las apps del ecosistema (acumulado por día): cuántas
  * imágenes/bytes subió cada app a Cloudinary, cuántos correos envió, cuántas
- * llamadas hizo a Belvo… por aplicación y por cliente (tenant).
+ * llamadas y tokens usó de Gemini… por aplicación y por cliente (tenant).
  */
 @Entity({ name: 'platform_usage_daily' })
 @Unique(['day', 'application', 'tenantKey', 'platform', 'metric'])
@@ -15,7 +15,7 @@ export class PlatformUsageDaily {
   @Column({ type: 'date' })
   day: string;
 
-  /** 'Authoriza' | 'Inout' | 'FactoNet' | 'Shotra' | 'Kiri' */
+  /** 'Authoriza' | 'Inout' | 'FactoNet' | 'Shotra' | 'Kiri' | 'Magenta' | 'Kotiza' */
   @Column({ type: 'varchar', length: 30 })
   application: string;
 
@@ -23,11 +23,11 @@ export class PlatformUsageDaily {
   @Column({ type: 'varchar', length: 100, default: '-' })
   tenantKey: string;
 
-  /** 'CLOUDINARY' | 'SES' | 'BELVO' | … */
+  /** 'CLOUDINARY' | 'SES' | 'GEMINI' | … */
   @Column({ type: 'varchar', length: 30 })
   platform: string;
 
-  /** p. ej. 'uploads', 'upload_bytes', 'emails', 'api_calls' */
+  /** p. ej. 'uploads', 'upload_bytes', 'emails', 'calls', 'input_tokens' */
   @Column({ type: 'varchar', length: 40 })
   metric: string;
 
@@ -106,11 +106,11 @@ export class PlatformCostSettings {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  /** Tasa para mostrar en pesos. */
+  /** Tasa manual: solo se usa si no se puede leer la TRM oficial. */
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 4000 })
   usdToCop: number;
 
-  /** Tarifas para estimar costos de lo medido (Belvo, y SES/Cloudinary si no hay costo real). */
+  /** Tarifas para estimar costos de lo medido (Gemini, y SES/Cloudinary si no hay costo real). */
   @Column({ type: 'jsonb', default: () => "'[]'" })
   rates: PlatformRate[];
 
