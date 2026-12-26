@@ -50,7 +50,7 @@ describe('Planes pagos de Kotiza', () => {
       expect(p).toEqual(expect.objectContaining({ isBillable: true, showInLanding: true, targetApplication: 'Kotiza' }));
       expect(Number(p.price)).toBeGreaterThan(0);
     }
-    expect(paquetes['KOTIZA NEGOCIO']).toEqual(expect.objectContaining({ price: 39900, annualPrice: 399000, isHighlighted: true }));
+    expect(paquetes['KOTIZA NEGOCIO']).toEqual(expect.objectContaining({ price: 99900, annualPrice: 999000, isHighlighted: true }));
     expect(configs).toHaveLength(3);
   });
 
@@ -72,6 +72,21 @@ describe('Planes pagos de Kotiza', () => {
     await new KotizaPlanesSeed().run(dataSource as any);
     expect(paquetes['KOTIZA NEGOCIO'].price).toBe(45000);
     expect(variables.find((v) => v.packageId === 'pkg-negocio' && v.variableName === 'kotizaCotizadores').maxValue).toBe(3);
+  });
+
+  it('sube al precio nuevo el paquete que sigue con el precio de lista anterior', async () => {
+    // Postgres devuelve los decimales como texto
+    const existente = { id: 'pkg-pro', name: 'KOTIZA PRO', price: '79900.00', annualPrice: '799000.00' };
+    const { dataSource, paquetes } = crear({ paquetes: { 'KOTIZA PRO': existente } });
+    await new KotizaPlanesSeed().run(dataSource as any);
+    expect(paquetes['KOTIZA PRO']).toEqual(expect.objectContaining({ id: 'pkg-pro', price: 199900, annualPrice: 1999000 }));
+  });
+
+  it('no toca el precio si solo coincide el mensual (el anual se cambió en el panel)', async () => {
+    const existente = { id: 'pkg-pro', name: 'KOTIZA PRO', price: '79900.00', annualPrice: '700000.00' };
+    const { dataSource, paquetes } = crear({ paquetes: { 'KOTIZA PRO': existente } });
+    await new KotizaPlanesSeed().run(dataSource as any);
+    expect(paquetes['KOTIZA PRO']).toEqual(expect.objectContaining({ price: '79900.00', annualPrice: '700000.00' }));
   });
 
   it('es idempotente', async () => {
