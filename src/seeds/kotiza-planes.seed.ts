@@ -23,8 +23,10 @@ import { EntityCode } from '../entity-codes/entities/entity-code.entity';
  * (Backend_Cotizador/src/lib/planes.ts). Si cambias un valor aquí, cámbialo
  * también allá.
  *
- * Idempotente: crea lo que falta y corrige las variables. El precio solo se
- * pone al crear el paquete: un cambio hecho desde el panel no se pisa.
+ * Idempotente: crea lo que falta y corrige las variables. El precio se pone al
+ * crear el paquete; en uno que ya existe solo se actualiza si sigue con el
+ * precio de lista anterior (`precioAnterior`): un cambio hecho desde el panel
+ * no se pisa.
  */
 export const KOTIZA_ILIMITADO = 999999;
 
@@ -35,6 +37,8 @@ interface DefPlan {
   name: string;
   description: string;
   precio: { mensual: number; anual: number };
+  /** Precio de lista que tenía antes: el paquete que siga con él pasa a `precio`. */
+  precioAnterior: { mensual: number; anual: number };
   displayOrder: number;
   isHighlighted: boolean;
   badge: string | null;
@@ -45,7 +49,8 @@ export const KOTIZA_PLANES: DefPlan[] = [
     plan: 'basico',
     name: 'KOTIZA BÁSICO',
     description: 'Para un negocio: 1 cotizador con tu logo y tus colores (sin la marca Kotiza), hasta 100 cotizaciones al mes, tu QR y tu enlace, y las cotizaciones directo a tu WhatsApp.',
-    precio: { mensual: 19900, anual: 199000 },
+    precio: { mensual: 49900, anual: 499000 },
+    precioAnterior: { mensual: 19900, anual: 199000 },
     displayOrder: 1,
     isHighlighted: false,
     badge: null,
@@ -54,7 +59,8 @@ export const KOTIZA_PLANES: DefPlan[] = [
     plan: 'negocio',
     name: 'KOTIZA NEGOCIO',
     description: 'Para crecer: hasta 3 cotizadores (sedes o negocios, también de sectores distintos), 400 cotizaciones al mes entre todos y todo lo del Básico. Pruébalo 30 días gratis, sin tarjeta.',
-    precio: { mensual: 39900, anual: 399000 },
+    precio: { mensual: 99900, anual: 999000 },
+    precioAnterior: { mensual: 39900, anual: 399000 },
     displayOrder: 2,
     isHighlighted: true,
     badge: 'Más elegido',
@@ -63,7 +69,8 @@ export const KOTIZA_PLANES: DefPlan[] = [
     plan: 'pro',
     name: 'KOTIZA PRO',
     description: 'Para varias sedes: hasta 10 cotizadores, cotizaciones sin límite, todo lo del Negocio y soporte prioritario.',
-    precio: { mensual: 79900, anual: 799000 },
+    precio: { mensual: 199900, anual: 1999000 },
+    precioAnterior: { mensual: 79900, anual: 799000 },
     displayOrder: 3,
     isHighlighted: false,
     badge: null,
@@ -107,6 +114,11 @@ export default class KotizaPlanesSeed {
         pkg.targetApplication = 'Kotiza';
         await packageRepo.save(pkg);
         console.log(`✅ Paquete ${def.name} creado:`, pkg.id);
+      } else if (Number(pkg.price) === def.precioAnterior.mensual && Number(pkg.annualPrice) === def.precioAnterior.anual) {
+        pkg.price = def.precio.mensual;
+        pkg.annualPrice = def.precio.anual;
+        await packageRepo.save(pkg);
+        console.log(`✅ Paquete ${def.name}: precio actualizado a ${def.precio.mensual} / ${def.precio.anual}`);
       }
 
       for (const v of KOTIZA_VARIABLES) {
