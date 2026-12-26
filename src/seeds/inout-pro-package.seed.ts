@@ -6,6 +6,17 @@ import { Rol } from '../roles/entities/rol.entity';
 import { EntityCodeService } from '../entity-codes/services/entity-code.service';
 import { EntityCode } from '../entity-codes/entities/entity-code.entity';
 
+/**
+ * Precio del CN-01 PRO. Un paquete que ya existe solo cambia si conserva el
+ * precio anterior: lo que se ajuste a mano en Authoriza no se pisa. Los
+ * contratos vigentes no cambian (se facturan por contract.value).
+ */
+export const INOUT_PRO_PRECIO = {
+  mensual: 119900,
+  anual: 1366800, // 113.900 al mes: 5% menos por pagar el año
+  anteriorMensual: 85000,
+};
+
 export default class InoutProPackageSeed {
   async run(dataSource: DataSource): Promise<void> {
     const packageRepo = dataSource.getRepository(Package);
@@ -27,7 +38,8 @@ export default class InoutProPackageSeed {
         displayName: 'CN-01 PRO',
         description:
           'Para negocios que dan sus primeros pasos en la gestión digital. Ideal para emprendimientos y microempresas con operación básica de inventarios y ventas.',
-        price: 85000,
+        price: INOUT_PRO_PRECIO.mensual,
+        annualPrice: INOUT_PRO_PRECIO.anual,
         isBillable: true,
         showInLanding: true,
         displayOrder: 2,
@@ -43,6 +55,12 @@ export default class InoutProPackageSeed {
       let updated = false;
       if (pkg.displayOrder !== 2) { pkg.displayOrder = 2; updated = true; }
       if (!pkg.isHighlighted) { pkg.isHighlighted = true; updated = true; }
+      if (Number(pkg.price) === INOUT_PRO_PRECIO.anteriorMensual) {
+        pkg.price = INOUT_PRO_PRECIO.mensual;
+        if (pkg.annualPrice == null) pkg.annualPrice = INOUT_PRO_PRECIO.anual;
+        updated = true;
+        console.log(`✅ Paquete CN-01 PRO: precio actualizado a ${pkg.price} / ${pkg.annualPrice}`);
+      }
       if (updated) await packageRepo.save(pkg);
       console.log('⚠️ Paquete CN-01 PRO ya existe con ID:', pkg.id);
     }
