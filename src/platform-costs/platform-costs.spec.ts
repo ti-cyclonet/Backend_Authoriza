@@ -67,6 +67,20 @@ describe('dashboard', () => {
     expect(d.byApplication.find((a) => a.application === 'Inout')?.collectedCop).toBe(80000);
   });
 
+  it('por cliente: consumo, costo, saldo por cobrar y clientes que solo tienen facturas', async () => {
+    const service = build([{ platform: 'SES', metric: 'emails', label: '', usdPerUnit: 0.0001 }], trm);
+    const mine = (application: string, platform: string, metric: string, quantity: number) => ({ ...row(application, platform, metric, quantity), tenantKey: 'u1' });
+    const days = today.slice(0, 7);
+    (service as any).usageRepo.find = jest.fn(async ({ where }: any) => (where.day.value[0].startsWith(days)
+      ? [mine('Inout', 'SES', 'emails', 10), mine('Magenta', 'CLOUDINARY', 'uploads', 2), mine('Magenta', 'CLOUDINARY', 'upload_bytes', 2048), row('Inout', 'SES', 'emails', 10)]
+      : [mine('Inout', 'SES', 'emails', 4)]));
+    (service as any).dataSource.query = jest.fn(async (sql: string) =>
+      sql.includes('NOT IN') ? [{ userId: 'u2', total: '68548', count: '1' }] : sql.includes('strUserName') ? [{ id: 'u1', name: 'Cliente uno' }] : []);
+    const [a, b] = (await service.dashboard()).topTenants;
+    expect(a).toMatchObject({ tenantId: 'u1', name: 'Cliente uno', applications: ['Inout', 'Magenta'], costUsd: 0.001, previousUsd: 0.0004, sesUsd: 0.001, emails: 10, uploads: 2, uploadBytes: 2048, pendingCop: 0 });
+    expect(b).toMatchObject({ tenantId: 'u2', costUsd: 0, emails: 0, pendingCop: 68548, pendingInvoices: 1 });
+  });
+
   it('sin TRM usa la tasa manual', async () => {
     const service = build([], null);
     jest.spyOn(service, 'sync').mockResolvedValue({ TRM: 'error' });
