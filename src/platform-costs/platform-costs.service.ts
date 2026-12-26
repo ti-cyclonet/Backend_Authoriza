@@ -64,6 +64,22 @@ export function completeAllocation(saved: Record<string, number> | null | undefi
   return { ...alloc, ...Object.fromEntries(missing.map((a) => [a, 0])) };
 }
 
+/** Consumo y costo de un cliente en el mes. */
+interface TenantUsage {
+  costUsd: number;
+  sesUsd: number;
+  cloudinaryUsd: number;
+  aiUsd: number;
+  emails: number;
+  uploads: number;
+  uploadBytes: number;
+  aiCalls: number;
+  applications: Set<string>;
+}
+
+/** Clientes por criterio (costo, cada consumo, facturación) que entran al panel. */
+const TOP_CLIENTS = 10;
+
 const num = (v: any) => {
   const n = parseFloat(String(v ?? 0));
   return Number.isFinite(n) ? n : 0;
@@ -371,18 +387,33 @@ export class PlatformCostsService {
     });
 
     // ── Por cliente (solo lo atribuible por consumo medido) ──
-    const tenants = new Map<string, number>();
-    const addTenant = (platform: string, metric: string, unitCost: number) => {
-      usage.filter((u) => u.platform === platform && u.metric === metric && u.tenantKey !== '-')
-        .forEach((u) => tenants.set(u.tenantKey, (tenants.get(u.tenantKey) || 0) + num(u.quantity) * unitCost));
+    const tenants = new Map<string, TenantUsage>();
+    const tenantRows = usage.filter((u) => u.tenantKey !== '-' && !RETIRED_PLATFORMS.includes(u.platform));
+    for (const u of tenantRows) {
+      const t = tenants.get(u.tenantKey)
+        || { costUsd: 0, sesUsd: 0, cloudinaryUsd: 0, aiUsd: 0, emails: 0, uploads: 0, uploadBytes: 0, aiCalls: 0, applications: new Set<string>() };
+      const q = num(u.quantity);
+      if (u.platform === 'SES' && u.metric === 'emails') t.emails += q;
+      if (u.platform === 'CLOUDINARY' && u.metric === 'uploads') t.uploads += q;
+      if (u.platform === 'CLOUDINARY' && u.metric === 'upload_bytes') t.uploadBytes += q;
+      if (u.platform === 'GEMINI' && u.metric === 'calls') t.aiCalls += q;
+      t.applications.add(usageApp(u.application));
+      tenants.set(u.tenantKey, t);
+    }
+    const addTenant = (platform: string, metric: string, unitCost: number, part: 'sesUsd' | 'cloudinaryUsd' | 'aiUsd') => {
+      tenantRows.filter((u) => u.platform === platform && u.metric === metric).forEach((u) => {
+        const t = tenants.get(u.tenantKey)!;
+        t[part] += num(u.quantity) * unitCost;
+        t.costUsd += num(u.quantity) * unitCost;
+      });
     };
     const emailsTotal = total(emailsByApp);
-    addTenant('SES', 'emails', emailsTotal > 0 ? sesCost / emailsTotal : 0);
+    addTenant('SES', 'emails', emailsTotal > 0 ? sesCost / emailsTotal : 0, 'sesUsd');
     const cloudBasisMetric = total(bytesByApp) > 0 ? 'upload_bytes' : 'uploads';
     const cloudBasisTotal = total(cloudBasis);
-    addTenant('CLOUDINARY', cloudBasisMetric, cloudBasisTotal > 0 ? cloudinaryCost / cloudBasisTotal : 0);
-    addTenant('GEMINI', 'input_tokens', aiInRate);
-    addTenant('GEMINI', 'output_tokens', aiOutRate);
+    addTenant('CLOUDINARY', cloudBasisMetric, cloudBasisTotal > 0 ? cloudinaryCost / cloudBasisTotal : 0, 'cloudinaryUsd');
+    addTenant('GEMINI', 'input_tokens', aiInRate, 'aiUsd');
+    addTenant('GEMINI', 'output_tokens', aiOutRate, 'aiUsd');
 
     return {
       range: { start, last, next },
@@ -393,7 +424,7 @@ export class PlatformCostsService {
         GEMINI: { costUsd: round(aiCost), estimated: true, withoutRate: !(aiInRate > 0 || aiOutRate > 0) },
       },
       byApplication,
-      tenantCosts: tenants,
+      tenants,
       usage: {
         emails: emailsTotal,
         uploads: total(uploadsByApp),
@@ -448,6 +479,17 @@ export class PlatformCostsService {
       byApp: new Map(byApp.map((r) => [String(r.app).toLowerCase(), num(r.total)])),
       byUser: new Map(byUser.map((r) => [r.userId, num(r.total)])),
     };
+  }
+
+  /** Saldo por cobrar de cada cliente a hoy: todas sus facturas emitidas sin pagar, de cualquier mes. */
+  private async pendingByUser(): Promise<Map<string, { total: number; count: number }>> {
+    const rows: any[] = await this.dataSource.query(
+      `SELECT i."userId" AS "userId", SUM(i.value) AS total, COUNT(*) AS count
+         FROM invoices i
+        WHERE i.status NOT IN ('Unconfirmed', 'Paid')
+        GROUP BY 1`,
+    ).catch((err) => { this.logger.warn(`No se pudo leer lo pendiente por cobrar: ${err.message}`); return []; });
+    return new Map(rows.map((r) => [r.userId, { total: num(r.total), count: num(r.count) }]));
   }
 
   private async tenantNames(ids: string[]): Promise<Map<string, string>> {
@@ -516,14 +558,44 @@ export class PlatformCostsService {
       return { ...a, costCop, revenueCop, collectedCop, marginCop: round(revenueCop - costCop, 0), marginPct: revenueCop > 0 ? round(((revenueCop - costCop) / revenueCop) * 100, 1) : null };
     });
 
-    const topIds = [...cur.tenantCosts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => id);
+    // Los primeros de cada criterio, para que el panel pueda ordenar por cualquiera
+    const pending = await this.pendingByUser();
+    const top = (entries: [string, number][]) =>
+      entries.filter(([id, v]) => id && v > 0).sort((a, b) => b[1] - a[1]).slice(0, TOP_CLIENTS).map(([id]) => id);
+    const usageTop = (key: 'costUsd' | 'emails' | 'uploads' | 'uploadBytes' | 'aiCalls') =>
+      top([...cur.tenants.entries()].map(([id, t]): [string, number] => [id, t[key]]));
+    const topIds = [...new Set([
+      ...usageTop('costUsd'), ...usageTop('emails'), ...usageTop('uploads'), ...usageTop('uploadBytes'), ...usageTop('aiCalls'),
+      ...top([...rev.byUser.entries()]), ...top([...rev.collectedByUser.entries()]),
+      ...top([...pending.entries()].map(([id, p]): [string, number] => [id, p.total])),
+    ])];
     const names = await this.tenantNames(topIds);
     const topTenants = topIds.map((id) => {
-      const costUsd = round(cur.tenantCosts.get(id) || 0, 4);
+      const t = cur.tenants.get(id);
+      const costUsd = round(t?.costUsd || 0, 6);
       const revenueCop = rev.byUser.get(id) || 0;
       const collectedCop = rev.collectedByUser.get(id) || 0;
-      return { tenantId: id, name: names.get(id) || id, costUsd, costCop: round(costUsd * fx, 0), revenueCop, collectedCop, marginCop: round(revenueCop - costUsd * fx, 0) };
-    });
+      return {
+        tenantId: id,
+        name: names.get(id) || id,
+        applications: t ? APPLICATIONS.filter((a) => t.applications.has(a)) : [],
+        costUsd,
+        costCop: round(costUsd * fx, 0),
+        previousUsd: round(previous.tenants.get(id)?.costUsd || 0, 6),
+        sesUsd: round(t?.sesUsd || 0, 6),
+        cloudinaryUsd: round(t?.cloudinaryUsd || 0, 6),
+        aiUsd: round(t?.aiUsd || 0, 6),
+        emails: t?.emails || 0,
+        uploads: t?.uploads || 0,
+        uploadBytes: t?.uploadBytes || 0,
+        aiCalls: t?.aiCalls || 0,
+        revenueCop,
+        collectedCop,
+        pendingCop: pending.get(id)?.total || 0,
+        pendingInvoices: pending.get(id)?.count || 0,
+        marginCop: round(revenueCop - costUsd * fx, 0),
+      };
+    }).sort((a, b) => b.costUsd - a.costUsd || b.revenueCop - a.revenueCop);
 
     const [awsSnap, cloudSnap] = await Promise.all([
       this.snapshotRepo.findOne({ where: { platform: 'AWS' } }),
