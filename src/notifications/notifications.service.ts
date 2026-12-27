@@ -402,6 +402,49 @@ export class NotificationsService {
       );
       this.logger.log('MARKETPLACE_LAYAWAY_REMINDER template seeded');
     }
+    if (!(await this.templateRepo.findOne({ where: { code: 'MARKETPLACE_ORDER_RECEIVED' } }))) {
+      await this.templateRepo.save(
+        this.templateRepo.create({
+          code: 'MARKETPLACE_ORDER_RECEIVED',
+          subject: 'Recibimos tu pedido {{orderCode}} - {{businessName}}',
+          htmlBody: `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:0;background:#f5f7fa;font-family:'Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:24px auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,0.08);">
+    <tr>
+      <td style="background:linear-gradient(135deg,#e65c00,#f59e0b);padding:26px 32px;text-align:center;">
+        <p style="color:#ffffff;margin:0;font-size:20px;font-weight:700;">{{businessName}}</p>
+        <p style="color:rgba(255,255,255,0.9);margin:4px 0 0;font-size:13px;">Pedido recibido</p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:32px 34px 26px;color:#374151;font-size:15px;line-height:1.65;">
+        <p style="margin:0 0 12px;">Hola <strong>{{customerName}}</strong>,</p>
+        <p style="margin:0 0 16px;">Recibimos tu pedido <strong>{{orderCode}}</strong>. {{scheduleText}}</p>
+        <table width="100%" style="border-collapse:collapse;margin:0 0 16px;font-size:14px;">
+          {{itemsTable}}
+          <tr><td style="padding:10px;background:#fff7ed;"><strong>Total</strong></td><td style="padding:10px;background:#fff7ed;text-align:right;white-space:nowrap;"><strong>{{total}}</strong></td></tr>
+        </table>
+        <p style="margin:0 0 20px;color:#b45309;">{{paymentText}}</p>
+        <div style="text-align:center;margin:0 0 16px;">
+          <a href="{{trackingUrl}}" style="display:inline-block;background:#e65c00;color:#ffffff;text-decoration:none;padding:12px 36px;border-radius:50px;font-weight:700;">Ver mi pedido</a>
+        </div>
+        <p style="margin:0;color:#6b7280;font-size:13px;">Guarda este correo: con ese botón vuelves a tu pedido cuando quieras. No compartas el enlace, porque quien lo tenga puede verlo.</p>
+      </td>
+    </tr>
+    <tr>
+      <td style="background:#f8fafc;padding:18px 32px;border-top:1px solid #e5e7eb;">
+        <p style="color:#6b7280;margin:0;font-size:11px;text-align:center;">Enviado con InOut by CycloNet &copy; {{year}}</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
+        }),
+      );
+      this.logger.log('MARKETPLACE_ORDER_RECEIVED template seeded');
+    }
     if (!(await this.templateRepo.findOne({ where: { code: 'MARKETPLACE_ORDER_CANCELLED' } }))) {
       await this.templateRepo.save(
         this.templateRepo.create({
