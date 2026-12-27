@@ -53,6 +53,21 @@ describe('PasswordRecoveryService', () => {
     }
   });
 
+  it('desde Kotiza, el enlace va a Kotiza y el correo trata de tú', async () => {
+    const previous = process.env.KOTIZA_LOGIN_URL;
+    delete process.env.KOTIZA_LOGIN_URL;
+    try {
+      const { svc, mail } = setup({ id: 'u1', strUserName: 'a@x.com', strStatus: 'ACTIVE' });
+      await svc.forgot('a@x.com', 'kotiza');
+      const [, subject, html, options] = mail.send.mock.calls[0];
+      expect(html).toMatch(/https:\/\/kotiza\.cyclonet\.com\.co\/reset-password\?token=[a-f0-9]{64}/);
+      expect(subject).toBe('Restablece tu contraseña — CycloNet');
+      expect(options).toEqual({ application: 'Kotiza' });
+    } finally {
+      if (previous !== undefined) process.env.KOTIZA_LOGIN_URL = previous;
+    }
+  });
+
   it('las demás apps conservan su correo', async () => {
     const { svc, mail } = setup({ id: 'u1', strUserName: 'a@x.com', strStatus: 'ACTIVE' });
     await svc.forgot('a@x.com', 'factonet');
