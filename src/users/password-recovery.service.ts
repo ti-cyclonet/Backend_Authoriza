@@ -16,8 +16,10 @@ const APP_LOGIN_URLS: Record<string, () => string> = {
     || ((process.env.INOUT_LOGIN_URL || '').includes('cyclonet.com.co') ? 'https://auth.cyclonet.com.co/login' : 'http://localhost:4200/login'),
   // Mismo respaldo que el correo de verificación (auth.controller, MAGENTA_LOGIN_URL)
   magenta: () => process.env.MAGENTA_LOGIN_URL || 'https://magenta.cyclonet.com.co/login',
+  // Mismo respaldo que el correo de verificación (auth.controller, KOTIZA_LOGIN_URL); su ingreso es /ingresar
+  kotiza: () => process.env.KOTIZA_LOGIN_URL || 'https://kotiza.cyclonet.com.co/ingresar',
 };
-const APP_NAMES: Record<string, string> = { inout: 'InOut', factonet: 'FactoNet', authoriza: 'Authoriza', magenta: 'Magenta' };
+const APP_NAMES: Record<string, string> = { inout: 'InOut', factonet: 'FactoNet', authoriza: 'Authoriza', magenta: 'Magenta', kotiza: 'Kotiza' };
 
 /** Texto del correo. La marca Magenta trata siempre de usted; las demás, de tú. */
 const TEXTS = {
@@ -46,7 +48,7 @@ const hashToken = (token: string) => createHash('sha256').update(token).digest('
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /**
- * "¿Olvidaste tu contraseña?" para InOut, FactoNet, Authoriza y Magenta.
+ * "¿Olvidaste tu contraseña?" para InOut, FactoNet, Authoriza, Magenta y Kotiza.
  *
  * 1. forgot: envía al correo un enlace con un token aleatorio de un solo uso
  *    (1 hora). Se guarda solo su SHA-256. La respuesta es la misma exista o
@@ -87,7 +89,7 @@ export class PasswordRecoveryService {
       dtmResetTokenExpires: new Date(Date.now() + TOKEN_TTL_MS),
     });
 
-    const base = APP_LOGIN_URLS[appKey]().replace(/\/login\/?$/, '');
+    const base = APP_LOGIN_URLS[appKey]().replace(/\/(login|ingresar)\/?$/, '');
     const link = `${base}/reset-password?token=${token}`;
     const appName = APP_NAMES[appKey];
     const t = appKey === 'magenta' ? TEXTS.usted : TEXTS.tu;

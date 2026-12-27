@@ -1670,7 +1670,8 @@ export class SelfRegistrationService {
         strPersonType: 'N' as const,
         strStatus: 'ACTIVE',
         documentTypeId: docType?.id || null,
-        documentNumber: data.documentNumber || '',
+        // Sin documento va null: '' chocaría con UQ_basic_data_document desde el segundo registro
+        documentNumber: data.documentNumber?.trim() || null,
         user: savedUser,
       });
       const savedBasicData = await manager.save(basicData);
@@ -2006,7 +2007,8 @@ export class SelfRegistrationService {
         strPersonType: 'N' as const,
         strStatus: 'ACTIVE',
         documentTypeId: docType?.id || null,
-        documentNumber: data.documentNumber || '',
+        // Sin documento va null: '' chocaría con UQ_basic_data_document desde el segundo registro
+        documentNumber: data.documentNumber?.trim() || null,
         user: savedUser,
       });
       const savedBasicData = await manager.save(basicData);
