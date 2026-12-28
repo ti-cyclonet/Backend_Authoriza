@@ -183,7 +183,7 @@ export class AuthService {
     let tenantId = contractOwner?.id || user.id;
 
     // Si el usuario no tiene contrato directo, buscar a través de dependencias
-    if (!contractOwner) {
+    if (!contractOwner && !AuthService.isOwnAccountRole(selectedUserRole)) {
       const dependency = user.principals?.find(p => p.status === 'ACTIVE');
       if (dependency) {
         tenantId = dependency.principalUserId;
@@ -486,7 +486,7 @@ export class AuthService {
     // tenantId: dueño del contrato del rol si existe; si no, el propio usuario.
     const contractOwner = selectedUserRole.contract?.user;
     let tenantId = contractOwner?.id || user.id;
-    if (!contractOwner) {
+    if (!contractOwner && !AuthService.isOwnAccountRole(selectedUserRole)) {
       const dependency = user.principals?.find((p) => p.status === 'ACTIVE');
       if (dependency) {
         tenantId = dependency.principalUserId;
@@ -588,6 +588,17 @@ export class AuthService {
     const owners = new Set(roles.filter((ur) => ur.role?.strName === 'empresaFactonet').map((ur) => ur.contract?.user?.id).filter(Boolean));
     if (!owners.size) return roles;
     return roles.filter((ur) => !(ur.role?.strName === 'adminInvoices' && owners.has(ur.contract?.user?.id)));
+  }
+
+  /**
+   * adminInvoices sin contrato es el rol con el que alguien paga SUS facturas
+   * con CycloNet (lo da el contrato de uso de Shotra/Magenta, ver
+   * usage-contracts.ts): la cuenta es la suya, aunque además dependa de otros
+   * negocios. Sin esto entraba con la cuenta del primer negocio del que es
+   * cliente u operador y no veía su factura.
+   */
+  static isOwnAccountRole(ur?: { contractId?: string | null; role?: { strName?: string } } | null): boolean {
+    return ur?.role?.strName === 'adminInvoices' && !ur.contractId;
   }
 
   /** De varios user_roles, el primero que NO sea de cliente (o el primero si todos lo son). */
