@@ -1238,6 +1238,8 @@ export class SelfRegistrationService {
     // No facturable -> valor 0; facturable -> price anual.
     contract.package = { id: packageId } as any;
     contract.value = isBillable ? (pkg.price || 0) * 12 : 0;
+    // Los planes que se toman por cuenta propia se cobran mes a mes
+    if (contract.paymentPlan) { contract.paymentPlan = null; contract.mode = PaymentMode.MONTHLY; contract.payday = 1; }
     contract.startDate = new Date();
     contract.endDate = (() => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return d; })();
     contract.status = isBillable ? ContractStatus.PENDING : ContractStatus.ACTIVE;
