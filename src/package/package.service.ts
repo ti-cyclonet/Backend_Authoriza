@@ -190,6 +190,8 @@ export class PackageService {
     return this.packageRepository.find({
       take: limit,
       skip: offset,
+      // Una consulta por relación: en una sola se multiplican las filas y tarda varias veces más
+      relationLoadStrategy: 'query',
       relations: [
         'configurations',
         'configurations.rol',

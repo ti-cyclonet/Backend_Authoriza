@@ -13,6 +13,7 @@ import { GlobalParametersPeriods } from '../global-parameters-periods/entities/g
 import { GlobalParametersForInvoices } from '../global-parameters-invoices/entities/global-parameters-for-invoices.entity';
 import { aplicarTratamientoIva, normalizarTratamiento } from './tax-treatment';
 import { InvoiceNumberingService } from './numbering/invoice-numbering.service';
+import { INVOICE_DAYS_BEFORE, PaymentInstallment, addDays, dueInstallments, hasPaymentPlan, installmentConcept, installmentPeriod, monthsCovered, toLocalDate } from '../contract/payment-plan';
 import { EntityCodeService } from '../entity-codes/services/entity-code.service';
 
 @Injectable()
@@ -49,7 +50,12 @@ export class InvoiceGeneratorService {
         continue;
       }
 
-      await this.processContract(contract);
+      // Un contrato con problemas no deja sin factura a los demás
+      try {
+        await this.processContract(contract);
+      } catch (err) {
+        this.logger.error(`Could not generate invoice for contract ${contract.id}: ${err.message}`);
+      }
     }
 
     this.logger.log('Invoice generation process completed');
@@ -57,11 +63,29 @@ export class InvoiceGeneratorService {
 
   private async processContract(contract: Contract): Promise<void> {
     const today = new Date();
+    if (hasPaymentPlan(contract)) {
+      await this.generateDueInstallments(contract, today);
+      return;
+    }
     const shouldGenerate = await this.shouldGenerateInvoice(contract, today);
 
     if (shouldGenerate) {
       await this.createInvoiceForContract(contract, today);
     }
+  }
+
+  /**
+   * Contrato con plan de pagos: factura las cuotas que ya tocan (5 días antes
+   * de su fecha) y que no tengan factura. Si se activó tarde, se pone al día.
+   */
+  async generateDueInstallments(contract: Contract, today = new Date()): Promise<Invoice[]> {
+    const previas = await this.invoiceRepository.find({ where: { contractId: contract.id } });
+    const invoiced = previas.map((i) => i.installmentNumber).filter((n): n is number => n != null);
+    const out: Invoice[] = [];
+    for (const cuota of dueInstallments(contract.paymentPlan!, today, invoiced)) {
+      out.push(await this.createInvoiceForContract(contract, today, cuota));
+    }
+    return out;
   }
 
   private async shouldGenerateInvoice(contract: Contract, currentDate: Date): Promise<boolean> {
@@ -95,9 +119,11 @@ export class InvoiceGeneratorService {
         return currentDate.getDate() === generationDay;
       
       case PaymentMode.SEMIANNUAL:
-        const startMonthSemi = contract.startDate.getMonth();
+        // Las columnas date llegan como texto: hay que pasarlas a fecha
+        const startSemi = toLocalDate(contract.startDate);
+        const startMonthSemi = startSemi.getMonth();
         const currentMonthSemi = currentDate.getMonth();
-        const payDaySemi = contract.startDate.getDate();
+        const payDaySemi = startSemi.getDate();
         // Check if we're in the right month and 5 days before
         if ((currentMonthSemi - startMonthSemi + 12) % 6 === 0) {
           let genDaySemi = payDaySemi - DAYS_BEFORE;
@@ -112,8 +138,9 @@ export class InvoiceGeneratorService {
         return false;
       
       case PaymentMode.ANNUAL:
-        const payMonthAnnual = contract.startDate.getMonth();
-        const payDayAnnual = contract.startDate.getDate();
+        const startAnnual = toLocalDate(contract.startDate);
+        const payMonthAnnual = startAnnual.getMonth();
+        const payDayAnnual = startAnnual.getDate();
         // Calculate the date 5 days before annual payday
         const annualPayDate = new Date(currentDate.getFullYear(), payMonthAnnual, payDayAnnual);
         const annualGenDate = new Date(annualPayDate);
@@ -156,7 +183,7 @@ export class InvoiceGeneratorService {
   }
 
   /** Lo que suman los complementos ACTIVOS del contrato a esta factura (ver addon-plans.ts). */
-  private async addonChargesFor(contract: Contract, currentDate: Date): Promise<AddonCharge[]> {
+  private async addonChargesFor(contract: Contract, currentDate: Date, monthsOverride?: number): Promise<AddonCharge[]> {
     const m = this.invoiceRepository.manager;
     if (!m) return [];
     const activos = await m.find(ContractAddon, { where: { contractId: contract.id, status: 'ACTIVO' } }).catch(() => []);
@@ -165,7 +192,7 @@ export class InvoiceGeneratorService {
     const local = new Date(currentDate.getTime() - 5 * 3600_000);
     const from = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() - 1, 1, 5));
     const to = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1, 5));
-    const months = contract.mode === PaymentMode.ANNUAL ? 12 : contract.mode === PaymentMode.SEMIANNUAL ? 6 : 1;
+    const months = monthsOverride ?? (contract.mode === PaymentMode.ANNUAL ? 12 : contract.mode === PaymentMode.SEMIANNUAL ? 6 : 1);
     const out: AddonCharge[] = [];
     for (const a of activos) {
       const used = await m.createQueryBuilder(EinvoiceDocument, 'd')
@@ -176,7 +203,7 @@ export class InvoiceGeneratorService {
     return out;
   }
 
-  private async createInvoiceForContract(contract: Contract, currentDate: Date): Promise<Invoice> {
+  private async createInvoiceForContract(contract: Contract, currentDate: Date, cuota?: PaymentInstallment): Promise<Invoice> {
     let { periodStart, periodEnd } = this.calculatePeriod(contract, currentDate);
     const issueDate = this.calculateIssueDate(contract, currentDate);
     
@@ -189,10 +216,24 @@ export class InvoiceGeneratorService {
     }
     expirationDate.setDate(expirationDate.getDate() + 7);
 
+    // Cuota del plan de pagos: valor y fecha pactados, sin prorrateo. Si la
+    // factura sale tarde (contrato activado después), se dan los mismos 5 días.
+    let dueDate: Date | null = null;
+    if (cuota) {
+      const pactada = toLocalDate(cuota.dueDate);
+      const minima = addDays(currentDate, INVOICE_DAYS_BEFORE);
+      dueDate = pactada > minima ? pactada : minima;
+      expirationDate.setTime(addDays(dueDate, 7).getTime());
+      const periodo = installmentPeriod(contract.paymentPlan!, cuota.number, contract.endDate);
+      periodStart = periodo.start;
+      periodEnd = periodo.end;
+    }
+
     let { calculatedValue, globalParams } = await this.calculateInvoiceValueWithParams(contract, periodStart, periodEnd);
 
     // Pro-rata: If this is the first invoice and contract started mid-period,
     // adjust the value proportionally and set periodStart to contract startDate
+    if (cuota) calculatedValue = cuota.amount;
     const contractStart = new Date(contract.startDate);
     contractStart.setHours(0, 0, 0, 0);
     const periodStartNorm = new Date(periodStart);
@@ -200,7 +241,7 @@ export class InvoiceGeneratorService {
     const periodEndNorm = new Date(periodEnd);
     periodEndNorm.setHours(0, 0, 0, 0);
 
-    if (contractStart > periodStartNorm && contractStart <= periodEndNorm) {
+    if (!cuota && contractStart > periodStartNorm && contractStart <= periodEndNorm) {
       // Adjust periodStart to contract start date
       periodStart = contractStart;
 
@@ -215,7 +256,8 @@ export class InvoiceGeneratorService {
     // Descuento de la PRIMERA factura (Kiri: invitado por un amigo, 50% PLUS /
     // 30% PRO el primer mes). Solo si el contrato aún no tiene facturas, y se
     // borra al aplicarse para que nunca se repita.
-    const descuentoPct = Number(contract.firstInvoiceDiscountPct ?? 0);
+    // Los descuentos y meses gratis son del cobro mensual: un plan pactado ya trae su precio.
+    const descuentoPct = cuota ? 0 : Number(contract.firstInvoiceDiscountPct ?? 0);
     if (descuentoPct > 0 && descuentoPct <= 100) {
       const previas = await this.invoiceRepository.count({ where: { contractId: contract.id } });
       if (previas === 0) {
@@ -229,7 +271,7 @@ export class InvoiceGeneratorService {
     // Meses gratis ganados (Kiri: premios por invitar amigos). Una factura
     // mensual usa 1, la semestral hasta 6 y la anual hasta 12; el resto queda
     // para las siguientes. Si cubren toda la factura, sale en $0 ya pagada.
-    const credito = Number(contract.freeMonthsCredit ?? 0);
+    const credito = cuota ? 0 : Number(contract.freeMonthsCredit ?? 0);
     let cubiertaPorCredito = false;
     if (credito > 0 && calculatedValue > 0) {
       const mesesDeLaFactura = contract.mode === PaymentMode.ANNUAL ? 12 : contract.mode === PaymentMode.SEMIANNUAL ? 6 : 1;
@@ -245,7 +287,7 @@ export class InvoiceGeneratorService {
     // Es sobre UN mes del plan: en una factura semestral o anual se descuenta
     // la parte de un mes. Si los meses gratis ya la dejaron en $0, se guarda
     // para la siguiente.
-    const proximaPct = Math.min(100, Number(contract.nextInvoiceDiscountPct ?? 0));
+    const proximaPct = cuota ? 0 : Math.min(100, Number(contract.nextInvoiceDiscountPct ?? 0));
     if (proximaPct > 0 && calculatedValue > 0) {
       const mesesDeLaFactura = contract.mode === PaymentMode.ANNUAL ? 12 : contract.mode === PaymentMode.SEMIANNUAL ? 6 : 1;
       const antes = calculatedValue;
@@ -258,7 +300,7 @@ export class InvoiceGeneratorService {
     // Complementos del contrato (p. ej. facturación electrónica): valor mensual
     // y documentos por encima de los incluidos el mes anterior. Suman al valor
     // base (llevan IVA como el resto del servicio) y quedan detallados.
-    const complementos = await this.addonChargesFor(contract, currentDate);
+    const complementos = await this.addonChargesFor(contract, currentDate, cuota ? monthsCovered(periodStart, periodEnd) : undefined);
     const totalComplementos = complementos.reduce((s, c) => s + c.amount, 0);
     if (totalComplementos > 0) {
       calculatedValue = Math.round((calculatedValue + totalComplementos) * 100) / 100;
@@ -312,6 +354,7 @@ export class InvoiceGeneratorService {
       contractId: contract.id,
       periodStart,
       periodEnd,
+      ...(cuota ? { installmentNumber: cuota.number, dueDate, concept: installmentConcept(contract.paymentPlan!, cuota.number) } : {}),
       isAutoGenerated: true,
       globalParameters: Object.keys(ajustados.values).length > 0 ? ajustados.values : null,
       operationTypes: Object.keys(ajustados.operations).length > 0 ? ajustados.operations : null,
@@ -437,6 +480,7 @@ export class InvoiceGeneratorService {
     if (contract.package && contract.package.isBillable === false) return null;
 
     const currentDate = new Date();
+    if (hasPaymentPlan(contract)) return (await this.generateDueInstallments(contract, currentDate))[0] ?? null;
     if (!this.shouldGenerateOnActivation(contract, currentDate)) {
       this.logger.log(`Contract ${contractId} activated but not yet generation day (payday-5). First invoice will be generated by the daily cron.`);
       return null;
@@ -471,8 +515,14 @@ export class InvoiceGeneratorService {
       throw new Error(`Contract ${contractId} has a non-billable package ("${contract.package.name}"). No invoice will be generated.`);
     }
 
-    // Verificar si ya existe factura para el período actual
     const currentDate = new Date();
+    if (hasPaymentPlan(contract)) {
+      const [primera] = await this.generateDueInstallments(contract, currentDate);
+      if (!primera) throw new Error('El plan de pagos no tiene cuotas por facturar hoy: cada factura sale 5 días antes de su fecha.');
+      return primera;
+    }
+
+    // Verificar si ya existe factura para el período actual
     const { periodStart, periodEnd } = this.calculatePeriod(contract, currentDate);
     
     // Search by contractId and the current month/year of periodStart to avoid date comparison issues

@@ -6,6 +6,7 @@ import { ContractStatus } from '../contract/enums/contract-status.enum';
 import { PaymentMode } from '../contract/enums/payment-mode.enum';
 import { InvoiceGeneratorService } from './invoice-generator.service';
 import { Invoice } from './entities/invoice.entity';
+import { hasPaymentPlan, toLocalDate } from '../contract/payment-plan';
 
 @Injectable()
 export class InvoiceSweepService {
@@ -32,6 +33,16 @@ export class InvoiceSweepService {
       // Solo generar facturas para paquetes facturables
       if (contract.package && contract.package.isBillable === false) {
         this.logger.log(`Sweep: Skipping contract ${contract.id} - package "${contract.package.name}" is not billable`);
+        continue;
+      }
+
+      if (hasPaymentPlan(contract)) {
+        try {
+          const cuotas = await this.invoiceGeneratorService.generateDueInstallments(contract);
+          generated.push(...cuotas.map(() => contract.id));
+        } catch (error) {
+          this.logger.error(`Failed to generate installments for contract ${contract.id}:`, error.message);
+        }
         continue;
       }
 
@@ -101,14 +112,16 @@ export class InvoiceSweepService {
 
   private calculateNextPaymentDate(contract: Contract, currentDate: Date): Date {
     const nextDate = new Date(currentDate);
+    // Las columnas date llegan como texto
+    const startDate = toLocalDate(contract.startDate);
     
     switch (contract.mode) {
       case PaymentMode.MONTHLY:
         const payDay = contract.payday || 1;
         
         // Si el contrato inicia en el futuro, usar la fecha de inicio
-        if (contract.startDate > currentDate) {
-          return new Date(contract.startDate);
+        if (startDate > currentDate) {
+          return new Date(startDate);
         }
         
         // Calcular próxima fecha de pago mensual
@@ -125,23 +138,23 @@ export class InvoiceSweepService {
         break;
         
       case PaymentMode.SEMIANNUAL:
-        if (contract.startDate > currentDate) {
-          return new Date(contract.startDate);
+        if (startDate > currentDate) {
+          return new Date(startDate);
         }
         
-        const startMonth = contract.startDate.getMonth();
+        const startMonth = startDate.getMonth();
         const targetMonth = Math.ceil((currentDate.getMonth() - startMonth + 1) / 6) * 6 + startMonth;
         nextDate.setMonth(targetMonth);
-        nextDate.setDate(contract.startDate.getDate());
+        nextDate.setDate(startDate.getDate());
         break;
         
       case PaymentMode.ANNUAL:
-        if (contract.startDate > currentDate) {
-          return new Date(contract.startDate);
+        if (startDate > currentDate) {
+          return new Date(startDate);
         }
         
-        nextDate.setMonth(contract.startDate.getMonth());
-        nextDate.setDate(contract.startDate.getDate());
+        nextDate.setMonth(startDate.getMonth());
+        nextDate.setDate(startDate.getDate());
         if (nextDate <= currentDate) {
           nextDate.setFullYear(nextDate.getFullYear() + 1);
         }
