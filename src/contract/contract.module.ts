@@ -11,6 +11,7 @@ import { CloudinaryModule } from '../cloudinary/cloudinary.module';
 import { LogsModule } from '../logs/logs.module';
 import { UserRolesModule } from '../user-roles/user-roles.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { BusinessPartnersModule } from '../business-partners/business-partners.module';
 import { JwtModule } from '@nestjs/jwt';
 import { jwtConstants } from '../auth/constants';
 
@@ -22,6 +23,7 @@ import { jwtConstants } from '../auth/constants';
     LogsModule,
     UserRolesModule,
     NotificationsModule,
+    BusinessPartnersModule,
     // Para leer la sesión opcional en GET contracts/tenant/:tenantId (ruta pública).
     JwtModule.register({ secret: jwtConstants.secret }),
   ],

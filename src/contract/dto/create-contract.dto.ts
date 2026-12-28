@@ -53,6 +53,11 @@ export class CreateContractDto {
   @IsString()
   businessSector?: string;
 
+  /** Código del socio comercial que trajo al cliente. */
+  @IsOptional()
+  @IsString()
+  partnerCode?: string;
+
   @IsOptional()
   @IsEnum(ContractStatus)
   status?: ContractStatus;
