@@ -263,6 +263,22 @@ export class BusinessPartnersService {
       : { applied: false, reason: check.reason, partnerName: partner.name };
   }
 
+  /** Código escrito por el administrador al crear el contrato: si no sirve, se avisa antes de crearlo. */
+  async assertActiveCode(rawCode: string): Promise<void> {
+    const code = normalizeCode(rawCode);
+    if (!code || !(await this.partners.findOne({ where: { code, status: 'ACTIVE' } }))) {
+      throw new BadRequestException('El código de socio comercial no existe o está inactivo.');
+    }
+  }
+
+  /** Cambió un contrato aún sin activar: la comisión se calculará sobre el valor nuevo. */
+  async refreshPendingBase(contractId: string): Promise<void> {
+    const r = await this.referrals.findOne({ where: { contractId } });
+    if (r?.status !== 'PENDING') return;
+    const contract = await this.contracts.findOne({ where: { id: contractId } });
+    if (contract && contract.status !== 'ACTIVE') await this.referrals.update({ id: r.id }, { capturedBase: String(this.netValue(contract)) });
+  }
+
   /** El administrador asigna un socio a un contrato después del registro (con plazo). */
   async assignByAdmin(input: { contractId?: string; contractCode?: string; code: string; reason?: string }, who: string | null) {
     const contract = input.contractId
@@ -361,9 +377,10 @@ export class BusinessPartnersService {
 
   // ─── Apoyos ──────────────────────────────────────────────────────────
 
+  /** Con cobro: también los planes sin precio de lista (InOut en sitio), cuyo valor se pacta en el contrato. */
   private isPaid(c: Contract): boolean {
     const pkg: any = c.package;
-    return !!pkg && pkg.isBillable !== false && Number(pkg.price) > 0 && Number(c.value) > 0;
+    return !!pkg && pkg.isBillable !== false && Number(c.value) > 0;
   }
 
   /** Otros contratos pagos de la misma cuenta que ya estuvieron activos. */
@@ -375,7 +392,6 @@ export class BusinessPartnersService {
       .andWhere('c.id <> :id', { id: c.id })
       .andWhere('c.status IN (:...st)', { st: ACTIVATED_CONTRACT_STATUSES })
       .andWhere('c.value > 0')
-      .andWhere('p.price > 0')
       .andWhere('p.isBillable <> false')
       .getCount();
   }

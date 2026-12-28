@@ -35,8 +35,9 @@ export class ContractController {
 
   @AllowRoles(...BILLING_ADMINS)
   @Post()
-  create(@Body() dto: CreateContractDto) {
-    return this.contractService.create(dto);
+  create(@Body() dto: CreateContractDto, @Req() req: any) {
+    const session: any = this.jwtService.decode(String(req.headers?.authorization || '').replace(/^Bearer /, ''));
+    return this.contractService.create(dto, session?.email);
   }
 
   @AllowRoles(...BILLING_ADMINS)
