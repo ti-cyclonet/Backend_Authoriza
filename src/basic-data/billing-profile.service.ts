@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { InjectRepository } from '@nestjs/typeorm';
 import { Not, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
-import { UserDependency } from '../user-dependencies/entities/user-dependency.entity';
+import { billingAccountId } from '../common/access/billing-account';
 import { DocumentType } from '../document-types/entities/document-type.entity';
 import { BasicData } from './entities/basic-data.entity';
 import { LegalEntityData } from '../legal-entity-data/entities/legal-entity-data.entity';
@@ -27,21 +27,19 @@ export interface BillingProfileResponse extends BillingProfile {
 
 /**
  * Datos de facturación del tenant. Como las facturas (invoices.service.findAll),
- * se leen y se guardan en el usuario PRINCIPAL: si el tenant es un dependiente
- * activo, se usa su principal.
+ * se leen y se guardan en la cuenta a la que se le factura (billingAccountId):
+ * la propia si tiene contrato; si no, la de su titular.
  */
 @Injectable()
 export class BillingProfileService {
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
-    @InjectRepository(UserDependency) private readonly dependencies: Repository<UserDependency>,
     @InjectRepository(DocumentType) private readonly documentTypes: Repository<DocumentType>,
     @Optional() @InjectRepository(EinvoiceIssuer) private readonly issuers?: Repository<EinvoiceIssuer>,
   ) {}
 
   async principalId(tenantId: string): Promise<string> {
-    const dependency = await this.dependencies.findOne({ where: { dependentUserId: tenantId, status: 'ACTIVE' } });
-    return dependency ? dependency.principalUserId : tenantId;
+    return billingAccountId(this.users.manager, tenantId);
   }
 
   private async loadUser(tenantId: string): Promise<User> {

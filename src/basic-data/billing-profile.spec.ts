@@ -127,10 +127,10 @@ describe('Datos de facturación desde la facturación electrónica', () => {
 
 describe('BillingProfileService', () => {
   const user = { id: 'principal-1', strUserName: 'dueno@faro.co', basicData: null };
-  const make = (dependency: any) => {
-    const users = { findOne: jest.fn().mockResolvedValue(user), manager: {} };
-    const deps = { findOne: jest.fn().mockResolvedValue(dependency) };
-    return { svc: new BillingProfileService(users as any, deps as any, { findOne: jest.fn() } as any), users };
+  const make = (dependency: any, contratoPropio = false) => {
+    const query = jest.fn(async (sql: string) => (/FROM contract/.test(sql) ? (contratoPropio ? [{}] : []) : dependency ? [dependency] : []));
+    const users = { findOne: jest.fn().mockResolvedValue(user), manager: { query } };
+    return { svc: new BillingProfileService(users as any, { findOne: jest.fn() } as any), users };
   };
 
   it('si el tenant es un dependiente, lee los datos del usuario principal', async () => {
@@ -138,6 +138,12 @@ describe('BillingProfileService', () => {
     const r = await svc.get('dependiente-9');
     expect(users.findOne.mock.calls[0][0].where).toEqual({ id: 'principal-1' });
     expect(r).toMatchObject({ userId: 'principal-1', configured: false, billingEmail: 'dueno@faro.co' });
+  });
+
+  it('con contrato propio usa sus datos aunque dependa de otra cuenta', async () => {
+    const { svc, users } = make({ principalUserId: 'principal-1' }, true);
+    await svc.get('dueno-2');
+    expect(users.findOne.mock.calls[0][0].where).toEqual({ id: 'dueno-2' });
   });
 
   it('no guarda si los datos no son válidos', async () => {

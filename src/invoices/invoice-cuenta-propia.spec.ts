@@ -8,8 +8,9 @@ describe('InvoicesService.findAll · cuenta del cliente', () => {
     const svc = Object.create(InvoicesService.prototype) as any;
     svc.logger = { log: jest.fn() };
     svc.getLateFeeConfig = jest.fn(async () => null);
-    svc.invoiceRepository = { createQueryBuilder: () => qb, manager: { query: jest.fn(async () => (tieneContrato ? [{}] : [])) } };
-    svc.userDependencyRepository = { find: jest.fn(async () => principales.map((principalUserId) => ({ principalUserId }))) };
+    svc.invoiceRepository = { createQueryBuilder: () => qb, manager: {
+      query: jest.fn(async (sql: string) => (/FROM contract/.test(sql) ? (tieneContrato ? [{}] : []) : principales.map((principalUserId) => ({ principalUserId })))),
+    } };
     await svc.findAll('yo');
     return qb.andWhere.mock.calls[0][1].principalId;
   };
