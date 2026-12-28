@@ -1,9 +1,10 @@
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { ContractService } from '../contract/contract.service';
 import { ContractStatus } from '../contract/enums/contract-status.enum';
 import { PaymentMode } from '../contract/enums/payment-mode.enum';
 import { SelfRegistrationService } from '../auth/self-registration.service';
 import InoutOnpremPackageSeed from '../seeds/inout-onprem-package.seed';
+import { INOUT_VARIABLES_IA } from '../seeds/inout-enterprise-package.seed';
 import { assertSelfService, hasCustomPrice, isFreeContract } from './custom-price';
 
 const ONPREM = { id: 'p-1', name: 'INOUT ON-PREMISE', price: '0.00', isBillable: true, targetApplication: 'Inout' };
@@ -59,11 +60,13 @@ describe('Plan INOUT ON-PREMISE con valor pactado', () => {
     const before = process.env.ONPREM_INOUT_PACKAGE;
     if (env) process.env.ONPREM_INOUT_PACKAGE = env; else delete process.env.ONPREM_INOUT_PACKAGE;
     const saved: any[] = [];
-    const repo = { findOne: jest.fn(async () => null), create: (x: any) => x, save: jest.fn(async (x: any) => { saved.push(x); return x; }) };
+    const repo = { findOne: jest.fn(async () => null), create: (x: any) => x, save: jest.fn(async (x: any) => { saved.push(x); return x; }), delete: jest.fn() };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.spyOn(require('../entity-codes/services/entity-code.service').EntityCodeService.prototype, 'generateCode').mockResolvedValue('PK-1');
     await new InoutOnpremPackageSeed().run({ getRepository: () => repo } as unknown as DataSource);
     expect(saved[0]).toMatchObject({ name: 'INOUT ON-PREMISE', isBillable: billable, price: 0, showInLanding: false });
+    // Sin funciones de IA: se retiran las que tuviera de antes
+    expect(repo.delete).toHaveBeenCalledWith(expect.objectContaining({ variableName: In(INOUT_VARIABLES_IA) }));
     if (before === undefined) delete process.env.ONPREM_INOUT_PACKAGE; else process.env.ONPREM_INOUT_PACKAGE = before;
   });
 });
