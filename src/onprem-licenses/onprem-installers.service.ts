@@ -16,6 +16,7 @@ import { ContractStatus } from '../contract/enums/contract-status.enum';
 import { Invoice, InvoiceStatus } from '../invoices/entities/invoice.entity';
 import { OnpremInstallerDownload } from './onprem-installer-download.entity';
 import { OnpremLicensesService } from './onprem-licenses.service';
+import { prettyInstallationCode, validInstallationCode } from './installation-code';
 
 /** Una versión publicada por el workflow onprem-paquete.yml de Backend_Inout. */
 export interface InstallerVersion {
@@ -95,6 +96,14 @@ export class S3InstallerStore implements InstallerStore {
   }
 }
 
+export interface DeliverInstallerDto {
+  version?: string;
+  /** Fin de la licencia. Sin esta fecha se entrega solo el instalador. */
+  validUntil?: string;
+  installationCode?: string;
+  changeInstallation?: boolean;
+}
+
 export interface InstallerRequester {
   email?: string;
   userId?: string;
@@ -104,7 +113,8 @@ export interface InstallerRequester {
 /**
  * Entrega del instalador de InOut en sitio. Solo para contratos de InOut
  * ACTIVOS y AL DÍA (sin facturas en mora ni vencidas): da un enlace firmado de
- * S3 que vence en 24–48 h, la licencia (.lic) de ese contrato y deja registro.
+ * S3 que vence en 24–48 h y deja registro. La licencia (.lic) se emite cuando el
+ * cliente ya instaló y tiene el código de su servidor, al que queda amarrada.
  */
 @Injectable()
 export class OnpremInstallersService {
@@ -204,21 +214,35 @@ export class OnpremInstallersService {
       latest: catalog?.ultima || null,
       versions: (catalog?.versiones || []).map(({ version, fecha, notas, sha256, bytes }) => ({ version, fecha, notas, sha256, bytes })),
       suggestedValidUntil: reason ? null : await this.suggestedValidUntil(contract),
+      installationCode: contract.onpremInstallationCode ? prettyInstallationCode(contract.onpremInstallationCode) : null,
       urlHours: installerUrlSeconds() / 3600,
       history,
     };
   }
 
-  /** Enlace firmado + licencia del contrato, y registro de quién lo pidió. */
-  async deliver(contractId: string, dto: { validUntil: string; version?: string }, who: InstallerRequester = {}) {
+  /** Enlace firmado (y la licencia, si se pide con su vigencia), con registro de quién lo pidió. */
+  async deliver(contractId: string, dto: DeliverInstallerDto, who: InstallerRequester = {}) {
     const contract = await this.contractOrFail(contractId);
+    if (!dto?.validUntil && dto?.installationCode) {
+      throw new BadRequestException('Indica hasta cuándo vale la licencia.');
+    }
     const reason = await this.blockReason(contract);
     if (reason) throw new ForbiddenException(reason);
 
     const pkg = await this.pickPackage(dto?.version);
 
     // Valida fechas y firma la licencia (falla antes de dar el enlace si algo no cuadra)
-    const lic = await this.licenses.issue({ contractId, validUntil: dto?.validUntil }, who.email);
+    const lic = dto?.validUntil
+      ? await this.licenses.issue(
+          {
+            contractId,
+            validUntil: dto.validUntil,
+            installationCode: dto.installationCode,
+            changeInstallation: dto.changeInstallation,
+          },
+          who.email,
+        )
+      : null;
 
     const { fileName, url, signatureUrl, urlExpiresAt } = await this.links(pkg);
 
@@ -228,15 +252,16 @@ export class OnpremInstallersService {
         contractCode: contract.code || null,
         version: pkg.version,
         sha256: pkg.sha256,
-        licenseId: lic.license.licenseId,
-        licenseValidUntil: new Date(lic.license.validUntil),
+        licenseId: lic?.license.licenseId ?? null,
+        licenseValidUntil: lic ? new Date(lic.license.validUntil) : null,
+        installationCode: lic ? validInstallationCode(lic.license.installationCode!) : null,
         requestedBy: who.email || null,
         requestedByUserId: who.userId || null,
         ip: who.ip || null,
         urlExpiresAt,
       }),
     );
-    this.logger.log(`Instalador ${pkg.version} entregado para el contrato ${contract.code}${who.email ? ` a ${who.email}` : ''}`);
+    this.logger.log(`Instalador ${pkg.version}${lic ? ' y licencia' : ''} entregado para el contrato ${contract.code}${who.email ? ` a ${who.email}` : ''}`);
 
     return {
       version: pkg.version,
@@ -249,7 +274,14 @@ export class OnpremInstallersService {
       url,
       signatureUrl,
       urlExpiresAt: urlExpiresAt.toISOString(),
-      license: { fileName: lic.fileName, content: lic.content, validUntil: lic.license.validUntil },
+      license: lic
+        ? {
+            fileName: lic.fileName,
+            content: lic.content,
+            validUntil: lic.license.validUntil,
+            installationCode: lic.license.installationCode,
+          }
+        : null,
     };
   }
 }
