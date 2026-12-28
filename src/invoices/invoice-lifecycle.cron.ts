@@ -92,7 +92,8 @@ export class InvoiceLifecycleCron {
     if (!periodStart) return;
 
     // Calculate the payday date for this invoice's billing period
-    const payDate = new Date(periodStart.getFullYear(), periodStart.getMonth() + 1, payday);
+    // (las cuotas de un plan de pagos traen su propia fecha)
+    const payDate = fechaSinHora(invoice.dueDate) ?? new Date(periodStart.getFullYear(), periodStart.getMonth() + 1, payday);
     payDate.setHours(0, 0, 0, 0);
 
     const daysSincePayday = Math.floor((today.getTime() - payDate.getTime()) / (1000 * 60 * 60 * 24));

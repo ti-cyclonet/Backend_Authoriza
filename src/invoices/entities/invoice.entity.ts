@@ -1,5 +1,5 @@
 import { NumberingSnapshot } from '../numbering/invoice-numbering.entity';
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Unique, Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { Contract } from '../../contract/entities/contract.entity';
 
@@ -15,6 +15,8 @@ export enum InvoiceStatus {
 }
 
 @Entity('invoices')
+// Una cuota del plan de pagos, una factura (las demás facturas la tienen en null)
+@Unique('UQ_invoices_contract_installment', ['contractId', 'installmentNumber'])
 export class Invoice {
   @PrimaryGeneratedColumn()
   id: number;
@@ -61,7 +63,15 @@ export class Invoice {
   @Column({ type: 'date', nullable: true })
   periodEnd?: Date;
 
-  /** Qué se cobra cuando no es el plan (ej. "Destacado en CycloNet Market · 7 días"). */
+  /** Cuota del plan de pagos del contrato que cobra esta factura. */
+  @Column({ type: 'int', nullable: true })
+  installmentNumber?: number | null;
+
+  /** Fecha de pago pactada. null = la del ciclo mensual del contrato. */
+  @Column({ type: 'date', nullable: true })
+  dueDate?: Date | string | null;
+
+  /** Qué se cobra cuando no es el plan (ej. "Destacado en CycloNet Market · 7 días") o qué cuota del contrato es. */
   @Column({ type: 'varchar', length: 200, nullable: true })
   concept?: string | null;
 

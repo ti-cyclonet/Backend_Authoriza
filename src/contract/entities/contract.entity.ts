@@ -12,6 +12,7 @@ import { User } from '../../users/entities/user.entity';
 import { Package } from '../../package/entities/package.entity';
 import { ContractStatus } from '../enums/contract-status.enum';
 import { PaymentMode } from '../enums/payment-mode.enum';
+import type { PaymentPlan } from '../payment-plan';
 
 export enum ContractMode {
   MONTHLY = 'MONTHLY',
@@ -72,6 +73,11 @@ export class Contract {
   // Día de pago para modo mensual (1-31). Opcional para otros modos
   @Column({ type: 'int', nullable: true })
   payday?: number | null;
+
+  // Plan de pagos pactado (100 % al inicio, anticipo y saldo, cuotas). Si lo
+  // tiene, se factura por cuotas y no por la modalidad (ver payment-plan.ts).
+  @Column({ type: 'jsonb', nullable: true })
+  paymentPlan?: PaymentPlan | null;
 
   @Column({ type: 'date' })
   startDate: Date;

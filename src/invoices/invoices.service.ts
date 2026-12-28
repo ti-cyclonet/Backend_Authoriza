@@ -1,3 +1,4 @@
+import { toLocalDate } from '../contract/payment-plan';
 import { Injectable, NotFoundException, Logger, ConflictException, Optional, BadRequestException } from '@nestjs/common';
 import { pesos, totalFactura } from '../notifications/plantillas-facturacion';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -63,6 +64,8 @@ export class InvoicesService {
       // Tipo de documento del cliente (NIT / CC…) para la factura de FactoNet
       .leftJoinAndSelect('basicData.documentType', 'documentType')
       .leftJoinAndSelect('invoice.contract', 'contract')
+      // Nombre del plan en la factura en PDF
+      .leftJoinAndSelect('contract.package', 'package')
       .orderBy('invoice.createdAt', 'DESC');
 
     if (tenantId) {
@@ -150,8 +153,8 @@ export class InvoicesService {
       return invoice;
     }
 
-    // Due date = 1st of the month following the issue date
-    const dueDate = new Date(issueDate.getFullYear(), issueDate.getMonth() + 1, 1);
+    // Due date = fecha de la cuota o, sin plan de pagos, 1st of the month following the issue date
+    const dueDate = invoice.dueDate ? toLocalDate(invoice.dueDate) : new Date(issueDate.getFullYear(), issueDate.getMonth() + 1, 1);
     dueDate.setHours(0, 0, 0, 0);
 
     const today = new Date();
@@ -364,7 +367,7 @@ export class InvoicesService {
       // Due date is the 1st of the month following the issue date
       const issueDate = invoice.issueDate ? new Date(invoice.issueDate + 'T12:00:00') : null;
       if (issueDate) {
-        const dueDate = new Date(issueDate.getFullYear(), issueDate.getMonth() + 1, 1);
+        const dueDate = invoice.dueDate ? toLocalDate(invoice.dueDate) : new Date(issueDate.getFullYear(), issueDate.getMonth() + 1, 1);
         dueDate.setHours(0, 0, 0, 0);
 
         const diffTime = payDateMoment.getTime() - dueDate.getTime();

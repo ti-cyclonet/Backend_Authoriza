@@ -24,6 +24,9 @@ import { LogAction } from '../logs/entities/log.entity';
 import { UserRolesService } from '../user-roles/user-roles.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { assertCustomValue, isFreeContract } from '../package/custom-price';
+import { assertInvoicedUnchanged, hasPaymentPlan, normalizePaymentPlan, paymentPlanLabel } from './payment-plan';
+import { termMonths } from '../business-partners/partner-commission-rules';
+import { Invoice } from '../invoices/entities/invoice.entity';
 
 /** Estados en los que el cliente ya no puede firmar. */
 const CLOSED_FOR_SIGNATURE = [
@@ -62,6 +65,8 @@ export class ContractService {
     });
     if (!pkg) throw new BadRequestException('Package not found');
     assertCustomValue(pkg, dto.value);
+    // Un paquete que no se factura no lleva plan de pagos
+    const paymentPlan = dto.paymentPlan && pkg.isBillable !== false ? normalizePaymentPlan(dto.paymentPlan, dto) : null;
 
     if (dto.codePrefix) {
       await this.validateCodePrefix(dto.codePrefix, dto.userId);
@@ -74,8 +79,10 @@ export class ContractService {
       user: { id: dto.userId } as User,
       package: { id: dto.packageId } as Package,
       value: dto.value,
-      mode: dto.mode,
-      payday: dto.payday ?? null,
+      // Con plan de pagos mandan las cuotas; ANNUAL porque el valor es el total
+      mode: paymentPlan ? PaymentMode.ANNUAL : dto.mode,
+      payday: paymentPlan ? null : dto.payday ?? null,
+      paymentPlan,
       startDate: dto.startDate,
       endDate: dto.endDate ?? null,
       status: dto.status ?? ContractStatus.PENDING,
@@ -163,10 +170,28 @@ export class ContractService {
 
     if (!dto.packageId && dto.value !== undefined) assertCustomValue(contract.package, dto.value);
 
+    // Plan de pagos: el que llega o el que ya tenía, revisado contra el valor y
+    // las fechas nuevas. Las cuotas facturadas no se tocan.
+    const newValue = dto.value ?? recalculatedValue ?? contract.value;
+    const requestedPlan = dto.paymentPlan !== undefined ? dto.paymentPlan : contract.paymentPlan;
+    const planTouched = [dto.paymentPlan, dto.value, dto.packageId, dto.startDate, dto.endDate].some((v) => v !== undefined);
+    let paymentPlan = contract.paymentPlan ?? null;
+    if (planTouched && (requestedPlan || paymentPlan)) {
+      paymentPlan = requestedPlan && contract.package?.isBillable !== false
+        ? normalizePaymentPlan(requestedPlan, {
+          value: newValue,
+          startDate: dto.startDate ?? contract.startDate,
+          endDate: dto.endDate ?? contract.endDate,
+        })
+        : null;
+      const facturas = await this.contractRepository.manager.find(Invoice, { where: { contractId: id } });
+      assertInvoicedUnchanged(contract.paymentPlan, paymentPlan, facturas.map((i) => i.installmentNumber).filter((n): n is number => n != null));
+    }
+
     // Determine the effective mode: use dto.mode if provided, otherwise keep the existing contract mode
     const effectiveMode = dto.mode ?? contract.mode;
 
-    if (dto.mode !== undefined || dto.payday !== undefined) {
+    if (!paymentPlan && (dto.mode !== undefined || dto.payday !== undefined)) {
       if (effectiveMode === PaymentMode.MONTHLY && !dto.payday && !contract.payday) {
         throw new BadRequestException('Payday is required for MONTHLY mode');
       }
@@ -185,9 +210,10 @@ export class ContractService {
     const statusChanged = dto.status && dto.status !== contract.status;
 
     Object.assign(contract, {
-      value: dto.value ?? recalculatedValue ?? contract.value,
-      mode: dto.mode ?? contract.mode,
-      payday: dto.payday ?? contract.payday,
+      value: newValue,
+      mode: paymentPlan ? PaymentMode.ANNUAL : effectiveMode,
+      payday: paymentPlan ? null : dto.payday ?? contract.payday,
+      paymentPlan,
       startDate: dto.startDate ?? contract.startDate,
       endDate: dto.endDate ?? contract.endDate,
       status: statusChanged ? contract.status : newStatus, // No cambiar aquí si va a cascadear
@@ -1424,7 +1450,9 @@ export class ContractService {
       throw err;
     }
     const contract = await this.contractRepository.findOne({ where: { id: limits.contractId } });
-    const annualValue = limits.isBillable ? Number(contract?.value) || 0 : 0;
+    let annualValue = limits.isBillable ? Number(contract?.value) || 0 : 0;
+    // Con plan de pagos el valor es de toda la vigencia, no de un año
+    if (contract && hasPaymentPlan(contract)) annualValue = (annualValue * 12) / termMonths(contract.startDate, contract.endDate);
     return {
       packageName: limits.packageName,
       isBillable: !!limits.isBillable,
@@ -1583,7 +1611,10 @@ export class ContractService {
     const customerName = user.basicData?.legalEntityData?.businessName
       || (user.basicData?.naturalPersonData ? `${user.basicData.naturalPersonData.firstName} ${user.basicData.naturalPersonData.firstSurname}` : user.strUserName);
     // El valor pactado en el contrato (es anual); si no tiene, el precio del plan
-    const monthlyValue = `$${Math.round(Number(contract.value) / 12 || Number(pkg.price) || 0).toLocaleString('es-CO')}`;
+    const plan = hasPaymentPlan(contract) ? contract.paymentPlan! : null;
+    const monthlyValue = plan
+      ? `$${Math.round(Number(contract.value)).toLocaleString('es-CO')} en total`
+      : `$${Math.round(Number(contract.value) / 12 || Number(pkg.price) || 0).toLocaleString('es-CO')}`;
 
     for (const admin of adminUsers) {
       try {
@@ -1594,7 +1625,7 @@ export class ContractService {
           packageName: pkg.name || 'N/A',
           monthlyValue,
           contractCode: contract.code,
-          mode: contract.mode || 'MONTHLY',
+          mode: plan ? paymentPlanLabel(plan) : contract.mode || 'MONTHLY',
           startDate: contract.startDate ? new Date(contract.startDate).toLocaleDateString('es-CO') : 'N/A',
           endDate: contract.endDate ? new Date(contract.endDate).toLocaleDateString('es-CO') : 'Indefinido',
           status: contract.status || 'PENDING',
