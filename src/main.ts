@@ -107,7 +107,7 @@ async function bootstrap() {
 
   const inoutEnterprisePackageSeed = new InoutEnterprisePackageSeed();
   await inoutEnterprisePackageSeed.run(dataSource);
-  // Solo en instalaciones on-premise de InOut (ONPREM_INOUT_PACKAGE=true)
+  // InOut en el servidor del cliente (en la nube, el plan de esos contratos)
   await new InoutOnpremPackageSeed().run(dataSource);
 
   const kiriPackagesSeed = new KiriPackagesSeed();

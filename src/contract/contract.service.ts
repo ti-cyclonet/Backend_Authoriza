@@ -23,6 +23,7 @@ import { LogsService } from '../logs/logs.service';
 import { LogAction } from '../logs/entities/log.entity';
 import { UserRolesService } from '../user-roles/user-roles.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { assertCustomValue, isFreeContract } from '../package/custom-price';
 
 @Injectable()
 export class ContractService {
@@ -55,6 +56,7 @@ export class ContractService {
       where: { id: dto.packageId },
     });
     if (!pkg) throw new BadRequestException('Package not found');
+    assertCustomValue(pkg, dto.value);
 
     if (dto.codePrefix) {
       await this.validateCodePrefix(dto.codePrefix, dto.userId);
@@ -141,6 +143,7 @@ export class ContractService {
       if (dto.value === undefined || dto.value === null) {
         recalculatedValue = newIsNonBillable ? 0 : (Number(pkg.price) || 0) * 12;
       }
+      assertCustomValue(pkg, dto.value ?? recalculatedValue);
       // Detect a Kiri downgrade from a billable plan (e.g. KIRI PLUS) to a
       // non-billable one (e.g. KIRI DEV / FREE). In that case the user no longer
       // needs FactoNet self-invoicing access, so it must be revoked.
@@ -152,6 +155,8 @@ export class ContractService {
         downgradedToNonBillableKiri = true;
       }
     }
+
+    if (!dto.packageId && dto.value !== undefined) assertCustomValue(contract.package, dto.value);
 
     // Determine the effective mode: use dto.mode if provided, otherwise keep the existing contract mode
     const effectiveMode = dto.mode ?? contract.mode;
@@ -253,7 +258,7 @@ export class ContractService {
       .andWhere('c.id != :contractId', { contractId: contract.id })
       .andWhere('c.status = :status', { status: ContractStatus.ACTIVE })
       .andWhere('p."isBillable" = true')
-      .andWhere('p.price > 0')
+      .andWhere('(p.price > 0 OR c.value > 0)')
       .getCount();
 
     if (remainingBillable === 0) {
@@ -994,7 +999,7 @@ export class ContractService {
       const ownerCanSignAlone = contract.user?.isAuthorizedSigner === true;
 
       // Paquetes no facturables (DEV, FREE) se activan directamente sin dependientes, PDF ni firma.
-      const isNonBillable = contract.package?.isBillable === false || Number(contract.package?.price) === 0;
+      const isNonBillable = isFreeContract(contract.package, contract.value);
 
       if (!isNonBillable && !ownerCanSignAlone) {
         const dependentUsers = await this.userRepository
@@ -1566,7 +1571,8 @@ export class ContractService {
     const year = new Date().getFullYear().toString();
     const customerName = user.basicData?.legalEntityData?.businessName
       || (user.basicData?.naturalPersonData ? `${user.basicData.naturalPersonData.firstName} ${user.basicData.naturalPersonData.firstSurname}` : user.strUserName);
-    const monthlyValue = `$${Number(pkg.price || 0).toLocaleString('es-CO')}`;
+    // El valor pactado en el contrato (es anual); si no tiene, el precio del plan
+    const monthlyValue = `$${Math.round(Number(contract.value) / 12 || Number(pkg.price) || 0).toLocaleString('es-CO')}`;
 
     for (const admin of adminUsers) {
       try {
