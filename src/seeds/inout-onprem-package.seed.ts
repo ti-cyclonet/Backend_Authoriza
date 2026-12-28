@@ -1,10 +1,11 @@
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { Package } from '../package/entities/package.entity';
 import { UsageLimitVariable } from '../usage-limit-variables/entities/usage-limit-variable.entity';
 import { ConfigurationPackage } from '../configuration-package/entities/configuration-package.entity';
 import { Rol } from '../roles/entities/rol.entity';
 import { EntityCodeService } from '../entity-codes/services/entity-code.service';
 import { EntityCode } from '../entity-codes/entities/entity-code.entity';
+import { INOUT_VARIABLES_IA } from './inout-enterprise-package.seed';
 import { INOUT_ONPREM_PACKAGE_NAME, onpremPackageEnabled } from '../package/custom-price';
 
 
@@ -71,10 +72,8 @@ export default class InoutOnpremPackageSeed {
       ['nPedidos', 'Pedidos', 999999],
       ['nSesionesCap', 'Sesiones de Capacitación', 999999],
       ['nProveedores', 'Proveedores', 999999],
-      ['nAIQueries', 'Consultas IA (CYCLON Assistant)', 999999],
-      ['nAIPredictions', 'Predicciones de Demanda', 999999],
-      ['nAIReports', 'Reportes Inteligentes', 999999],
     ];
+    await ulvRepo.delete({ packageId: pkg.id, variableName: In(INOUT_VARIABLES_IA) });
     for (const [variableName, displayName, maxValue] of variables) {
       const existing = await ulvRepo.findOne({ where: { packageId: pkg.id, variableName } });
       if (!existing) {

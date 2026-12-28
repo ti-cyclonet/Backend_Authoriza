@@ -1,10 +1,25 @@
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { Package } from '../package/entities/package.entity';
 import { UsageLimitVariable } from '../usage-limit-variables/entities/usage-limit-variable.entity';
 import { ConfigurationPackage } from '../configuration-package/entities/configuration-package.entity';
 import { Rol } from '../roles/entities/rol.entity';
 import { EntityCodeService } from '../entity-codes/services/entity-code.service';
 import { EntityCode } from '../entity-codes/entities/entity-code.entity';
+
+/**
+ * Precio y presentación del CN-02 ENTERPRISE (cantidades sin límite). El precio
+ * solo se usa al crear el paquete: lo que se ajuste en Authoriza no se pisa.
+ */
+export const INOUT_ENTERPRISE = {
+  mensual: 199000,
+  descripcion: 'Para negocios en crecimiento: registra ventas, productos y clientes sin límite de cantidad, y te visitamos y acompañamos en la implementación.',
+  etiqueta: 'Sin límites',
+  descripcionAnterior: 'Solución a la medida de tu negocio: te visitamos, armamos el plan contigo y te acompañamos en la implementación.',
+  etiquetaAnterior: 'A la medida',
+};
+
+/** Funciones de IA que InOut no tiene: no se ofrecen en ningún paquete. */
+export const INOUT_VARIABLES_IA = ['nAIQueries', 'nAIPredictions', 'nAIReports'];
 
 export default class InoutEnterprisePackageSeed {
   async run(dataSource: DataSource): Promise<void> {
@@ -25,16 +40,15 @@ export default class InoutEnterprisePackageSeed {
         name: packageName,
         code,
         displayName: 'CN-02 ENTERPRISE',
-        description:
-          'Para empresas en crecimiento que necesitan operación sin restricciones. Incluye acceso ilimitado a todos los módulos, asistente inteligente CYCLON con IA, predicción de demanda, y soporte prioritario.',
-        price: 199000,
+        description: INOUT_ENTERPRISE.descripcion,
+        price: INOUT_ENTERPRISE.mensual,
         isBillable: true,
         showInLanding: true,
         displayOrder: 3,
         isHighlighted: false,
-        ctaLabel: 'Próximamente',
+        ctaLabel: 'Contáctanos',
         ctaType: 'contact',
-        badge: 'Próximamente',
+        badge: INOUT_ENTERPRISE.etiqueta,
       });
       pkg.targetApplication = 'Inout';
       await packageRepo.save(pkg);
@@ -42,7 +56,8 @@ export default class InoutEnterprisePackageSeed {
     } else {
       let updated = false;
       if (pkg.displayOrder !== 3) { pkg.displayOrder = 3; updated = true; }
-      if (pkg.price !== 199000) { pkg.price = 199000; updated = true; }
+      if (pkg.description === INOUT_ENTERPRISE.descripcionAnterior) { pkg.description = INOUT_ENTERPRISE.descripcion; updated = true; }
+      if (pkg.badge === INOUT_ENTERPRISE.etiquetaAnterior) { pkg.badge = INOUT_ENTERPRISE.etiqueta; updated = true; }
       if (updated) await packageRepo.save(pkg);
       console.log('⚠️ Paquete CN-02 ENTERPRISE ya existe con ID:', pkg.id);
     }
@@ -130,11 +145,9 @@ export default class InoutEnterprisePackageSeed {
       { variableName: 'nPedidos', displayName: 'Pedidos', maxValue: 999999, targetApplication: 'Inout', limitType: 'quantity' },
       { variableName: 'nSesionesCap', displayName: 'Sesiones de Capacitación', maxValue: 999999, targetApplication: 'Inout', limitType: 'quantity' },
       { variableName: 'nProveedores', displayName: 'Proveedores', maxValue: 999999, targetApplication: 'Inout', limitType: 'quantity' },
-      // Variables de IA (funcionalidades futuras)
-      { variableName: 'nAIQueries', displayName: 'Consultas IA (CYCLON Assistant)', maxValue: 999999, targetApplication: 'Inout', limitType: 'quantity' },
-      { variableName: 'nAIPredictions', displayName: 'Predicciones de Demanda', maxValue: 999999, targetApplication: 'Inout', limitType: 'quantity' },
-      { variableName: 'nAIReports', displayName: 'Reportes Inteligentes', maxValue: 999999, targetApplication: 'Inout', limitType: 'quantity' },
     ];
+
+    await ulvRepo.delete({ packageId: pkg.id, variableName: In(INOUT_VARIABLES_IA) });
 
     for (const varData of variables) {
       const existing = await ulvRepo.findOne({
