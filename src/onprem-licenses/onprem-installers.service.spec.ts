@@ -14,6 +14,8 @@ const PRIV = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 
 const future = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
 
+const CODE = '7K2M-QX9D-4HVA-R8TN';
+
 function contract(over: any = {}) {
   return {
     id: '11111111-1111-4111-8111-111111111111', code: 'CT-0001', status: 'ACTIVE', businessSector: 'restaurant',
@@ -52,7 +54,7 @@ function build(c: any, opts: { arrears?: number; overdue?: number; paidPeriodEnd
     catalog: async () => catalog,
     signedUrl: async (key: string, seconds: number, name: string) => { signed.push({ key, seconds, name }); return `https://s3.example/${key}?exp=${seconds}`; },
   };
-  const licenses = new OnpremLicensesService({ findOne: async () => c } as any);
+  const licenses = new OnpremLicensesService({ findOne: async () => c, update: async (_id: string, p: any) => Object.assign(c, p) } as any);
   const svc = new OnpremInstallersService(contracts, invoices, downloads, licenses, store);
   return { svc, saved, signed };
 }
@@ -64,26 +66,28 @@ describe('OnpremInstallersService', () => {
 
   it('entrega enlace firmado de la última versión + licencia, y lo registra', async () => {
     const { svc, saved, signed } = build(contract());
-    const r = await svc.deliver(contract().id, { validUntil: future }, { email: 'admin@cyclonet.co', userId: 'u9', ip: '1.2.3.4' });
+    const r = await svc.deliver(contract().id, { validUntil: future, installationCode: CODE }, { email: 'admin@cyclonet.co', userId: 'u9', ip: '1.2.3.4' });
 
     expect(r.version).toBe('1.1.0');
     expect(r.url).toContain('inout/1.1.0/inout-onprem-1.1.0.tar.gz');
     expect(r.signatureUrl).toContain('.firma');
     expect(signed[0]).toEqual({ key: catalog.versiones[0].archivo, seconds: 24 * 3600, name: 'inout-onprem-1.1.0.tar.gz' });
-    expect(verifyLicense(r.license.content, PUB).contractCode).toBe('CT-0001');
+    expect(verifyLicense(r.license!.content, PUB).contractCode).toBe('CT-0001');
 
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({
       contractCode: 'CT-0001', version: '1.1.0', sha256: 'a'.repeat(64),
       requestedBy: 'admin@cyclonet.co', requestedByUserId: 'u9', ip: '1.2.3.4',
     });
-    expect(saved[0].licenseId).toBe(verifyLicense(r.license.content, PUB).licenseId);
+    expect(saved[0].installationCode).toBe('7K2MQX9D4HVAR8TN');
+    expect(r.license!.installationCode).toBe(CODE);
+    expect(saved[0].licenseId).toBe(verifyLicense(r.license!.content, PUB).licenseId);
   });
 
   it('permite elegir una versión anterior y rechaza una que no está publicada', async () => {
     const { svc } = build(contract());
-    expect((await svc.deliver(contract().id, { validUntil: future, version: '1.0.0' })).signatureUrl).toBeNull();
-    await expect(svc.deliver(contract().id, { validUntil: future, version: '9.9.9' })).rejects.toThrow('no está publicada');
+    expect((await svc.deliver(contract().id, { validUntil: future, installationCode: CODE, version: '1.0.0' })).signatureUrl).toBeNull();
+    await expect(svc.deliver(contract().id, { validUntil: future, installationCode: CODE, version: '9.9.9' })).rejects.toThrow('no está publicada');
   });
 
   it('no entrega a contratos en mora, con facturas vencidas, no activos o de otra app', async () => {
@@ -96,7 +100,7 @@ describe('OnpremInstallersService', () => {
     ];
     for (const [c, o, msg] of cases) {
       const { svc, saved, signed } = build(c, o);
-      await expect(svc.deliver(c.id, { validUntil: future })).rejects.toThrow(msg);
+      await expect(svc.deliver(c.id, { validUntil: future, installationCode: CODE })).rejects.toThrow(msg);
       expect(saved).toHaveLength(0);
       expect(signed).toHaveLength(0);
       const st = await svc.status(c.id);
@@ -107,9 +111,31 @@ describe('OnpremInstallersService', () => {
 
   it('no da enlace si la licencia no se puede emitir (fecha inválida)', async () => {
     const { svc, saved, signed } = build(contract());
-    await expect(svc.deliver(contract().id, { validUntil: '2020-01-01' })).rejects.toThrow('vigencia');
+    await expect(svc.deliver(contract().id, { validUntil: '2020-01-01', installationCode: CODE })).rejects.toThrow('vigencia');
     expect(saved).toHaveLength(0);
     expect(signed).toHaveLength(0);
+  });
+
+  it('entrega solo el instalador cuando aún no hay código, y lo registra sin licencia', async () => {
+    const { svc, saved } = build(contract());
+    const r = await svc.deliver(contract().id, {});
+    expect(r.url).toContain('inout-onprem-1.1.0');
+    expect(r.license).toBeNull();
+    expect(saved[0]).toMatchObject({ licenseId: null, licenseValidUntil: null, installationCode: null });
+  });
+
+  it('con vigencia pero sin código no entrega nada', async () => {
+    const { svc, saved, signed } = build(contract());
+    await expect(svc.deliver(contract().id, { validUntil: future })).rejects.toThrow('Falta el código');
+    await expect(svc.deliver(contract().id, { installationCode: CODE })).rejects.toThrow('hasta cuándo');
+    expect(saved).toHaveLength(0);
+    expect(signed).toHaveLength(0);
+  });
+
+  it('el estado muestra el servidor autorizado', async () => {
+    expect((await build(contract()).svc.status(contract().id)).installationCode).toBeNull();
+    const c = contract({ onpremInstallationCode: '7K2MQX9D4HVAR8TN' });
+    expect((await build(c).svc.status(c.id)).installationCode).toBe(CODE);
   });
 
   it('estado: versiones, vigencia sugerida por el último periodo pagado', async () => {

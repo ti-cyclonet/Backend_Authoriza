@@ -2,7 +2,8 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 
 
 /**
  * Registro de cada entrega del instalador de InOut en sitio: quién pidió el
- * enlace de descarga, de qué versión, para qué contrato y con qué licencia.
+ * enlace de descarga, de qué versión, para qué contrato y,
+ * si se emitió, con qué licencia y para qué servidor.
  * (El enlace es de S3 y vence; la descarga real la registra S3 si se activan
  * sus logs de acceso — ver onprem/DISTRIBUCION.md en Backend_Inout.)
  */
@@ -24,11 +25,16 @@ export class OnpremInstallerDownload {
   @Column({ type: 'varchar', length: 64 })
   sha256: string;
 
-  @Column({ type: 'uuid' })
-  licenseId: string;
+  /** Vacío = se entregó solo el instalador (aún no hay código de instalación). */
+  @Column({ type: 'uuid', nullable: true })
+  licenseId: string | null;
 
-  @Column({ type: 'timestamptz' })
-  licenseValidUntil: Date;
+  @Column({ type: 'timestamptz', nullable: true })
+  licenseValidUntil: Date | null;
+
+  /** Servidor para el que se emitió la licencia. */
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  installationCode: string | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   requestedBy: string | null;
