@@ -1,5 +1,5 @@
 import * as bcrypt from 'bcrypt';
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { jwtConstants } from './constants';
 import { LoginDto } from './dto/login.dto';
@@ -122,7 +122,8 @@ export class AuthService {
     // Si además tiene un rol de staff, el panel solo considera los de staff; así
     // ser cliente de otro negocio no le obliga a elegir empresa al entrar.
     const staffRoles = userActiveRoles.filter(ur => !AuthService.CUSTOMER_ROLES.includes(ur.role?.strName || ''));
-    const panelRoles = AuthService.preferFactonetCompany(staffRoles.length > 0 ? staffRoles : userActiveRoles);
+    if (staffRoles.length === 0) throw AuthService.customerOnly(userActiveRoles);
+    const panelRoles = AuthService.preferFactonetCompany(staffRoles);
 
     // Detectar múltiples contratos (para esta app) y forzar selección cuando hay
     // ambigüedad. Cada contrato representa un "tenant"/plan distinto; el usuario
@@ -477,6 +478,10 @@ export class AuthService {
       );
     }
 
+    if (userActiveRoles.every((ur) => AuthService.CUSTOMER_ROLES.includes(ur.role?.strName || ''))) {
+      throw AuthService.customerOnly(userActiveRoles);
+    }
+
     // Preferir un rol ligado a contrato (determinismo de tenant); si no hay,
     // usar el primero (ej. el bonus userShotra con contractId=null).
     const roleWithContract = AuthService.preferStaffRole(userActiveRoles.filter((ur) => ur.contractId && ur.contract));
@@ -579,6 +584,28 @@ export class AuthService {
   static readonly CUSTOMER_ROLES = ['clienteInout'];
 
   /**
+   * Quien solo es cliente de una o varias tiendas no entra a la aplicación: 403
+   * con las tiendas donde sí puede iniciar sesión (InOut le muestra el enlace).
+   */
+  static customerOnly(roles: any[]): ForbiddenException {
+    const stores = new Map<string, { tenantId: string; name: string }>();
+    for (const ur of roles) {
+      const owner = ur.contract?.user;
+      if (!owner?.id || stores.has(owner.id)) continue;
+      const person = owner.basicData?.naturalPersonData;
+      const name = owner.basicData?.legalEntityData?.businessName
+        || [person?.firstName, person?.firstSurname].filter(Boolean).join(' ')
+        || 'Tienda';
+      stores.set(owner.id, { tenantId: owner.id, name });
+    }
+    return new ForbiddenException({
+      code: 'CUSTOMER_ONLY',
+      message: 'Tu cuenta es de cliente: inicia sesión en la tienda del negocio, no en la aplicación.',
+      stores: [...stores.values()],
+    });
+  }
+
+  /**
    * FactoNet: la empresa (empresaFactonet) ya ve y paga sus facturas con CycloNet,
    * así que el rol de cliente (adminInvoices, p. ej. por su contrato de InOut) del
    * mismo titular sobra. Sin esto, quien usa InOut y además contrató la
@@ -646,6 +673,10 @@ export class AuthService {
 
     if (!userRoleForContract) {
       throw new UnauthorizedException('No valid role found for selected contract');
+    }
+    // El rol de cliente solo sirve cuando lo pide la tienda (preferredRole)
+    if (!preferredRole && AuthService.CUSTOMER_ROLES.includes(userRoleForContract.role?.strName || '')) {
+      throw AuthService.customerOnly([userRoleForContract]);
     }
 
     const activeRole = userRoleForContract.role;

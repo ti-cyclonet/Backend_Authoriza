@@ -47,11 +47,37 @@ describe('AuthService.validateUser · roles de cliente del MarketPlace', () => {
     expect(r.contracts).toHaveLength(2);
   });
 
-  it('solo cliente en dos tiendas → se conserva el comportamiento (elige)', async () => {
-    const r = await login(service([
+  const rejection = async (p: Promise<any>) => p.then(() => { throw new Error('debió rechazarse'); }, (e) => ({ status: e.getStatus?.(), body: e.getResponse?.() }));
+
+  it('solo cliente → no entra a la aplicación y recibe sus tiendas', async () => {
+    const s = service([
       role('clienteInout', 'c1', owner('u2', 'A')),
       role('clienteInout', 'c2', owner('u3', 'B')),
-    ]));
-    expect(r.contracts).toHaveLength(2);
+      role('clienteInout', 'c3', owner('u3', 'B')),
+    ]);
+    const r = await rejection(login(s));
+    expect(r.status).toBe(403);
+    expect(r.body).toMatchObject({ code: 'CUSTOMER_ONLY', stores: [{ tenantId: 'u2', name: 'A' }, { tenantId: 'u3', name: 'B' }] });
+    expect(s.jwtService.sign).not.toHaveBeenCalled();
+  });
+
+  it('la contraseña se valida antes: con una clave mala no se revelan las tiendas', async () => {
+    const s = service([role('clienteInout', 'c1', owner('u2', 'A'))]);
+    const r = await rejection(s.validateUser({ email: 'admin@x.co', password: 'otra', applicationName: 'INOUT' }));
+    expect(r.status).toBe(401);
+  });
+
+  it('elegir contrato: el rol de cliente solo vale si lo pide la tienda', async () => {
+    const s = service([role('clienteInout', 'c1', owner('u2', 'A'))]);
+    expect((await rejection(s.completeLoginWithContract('admin@x.co', 'INOUT', 'c1'))).body.code).toBe('CUSTOMER_ONLY');
+    const store = await s.completeLoginWithContract('admin@x.co', 'INOUT', 'c1', 'clienteInout');
+    expect(store.user.rol).toBe('clienteInout');
+  });
+
+  it('cambiar de aplicación tampoco da sesión de panel a un cliente', async () => {
+    const roles = [role('clienteInout', 'c1', owner('u2', 'A'))];
+    const s = service(roles);
+    s.usersService.findEntityById = jest.fn(async () => ({ id: 'u1', strUserName: 'a@x.co', strStatus: 'ACTIVE', userRoles: roles, principals: [] }));
+    expect((await rejection(s.switchApplication('u1', 'INOUT'))).body.code).toBe('CUSTOMER_ONLY');
   });
 });
