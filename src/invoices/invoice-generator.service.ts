@@ -13,6 +13,7 @@ import { GlobalParametersPeriods } from '../global-parameters-periods/entities/g
 import { GlobalParametersForInvoices } from '../global-parameters-invoices/entities/global-parameters-for-invoices.entity';
 import { aplicarTratamientoIva, normalizarTratamiento } from './tax-treatment';
 import { InvoiceNumberingService } from './numbering/invoice-numbering.service';
+import { InvoicesService } from './invoices.service';
 import { INVOICE_DAYS_BEFORE, PaymentInstallment, addDays, dueInstallments, hasPaymentPlan, installmentConcept, installmentPeriod, monthsCovered, toLocalDate } from '../contract/payment-plan';
 import { EntityCodeService } from '../entity-codes/services/entity-code.service';
 
@@ -32,6 +33,7 @@ export class InvoiceGeneratorService {
     private entityCodeService: EntityCodeService,
     // Opcional para que los tests que arman el servicio a mano sigan igual
     @Optional() private invoiceNumbering?: InvoiceNumberingService,
+    @Optional() private invoicesService?: InvoicesService,
   ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
@@ -77,15 +79,28 @@ export class InvoiceGeneratorService {
   /**
    * Contrato con plan de pagos: factura las cuotas que ya tocan (5 días antes
    * de su fecha) y que no tengan factura. Si se activó tarde, se pone al día.
+   * Salen emitidas (con su correo) sin confirmación: fechas y valores ya están
+   * pactados en el contrato. Las demás facturas sí esperan la confirmación.
    */
   async generateDueInstallments(contract: Contract, today = new Date()): Promise<Invoice[]> {
     const previas = await this.invoiceRepository.find({ where: { contractId: contract.id } });
     const invoiced = previas.map((i) => i.installmentNumber).filter((n): n is number => n != null);
     const out: Invoice[] = [];
     for (const cuota of dueInstallments(contract.paymentPlan!, today, invoiced)) {
-      out.push(await this.createInvoiceForContract(contract, today, cuota));
+      out.push(await this.issueInstallment(await this.createInvoiceForContract(contract, today, cuota)));
     }
     return out;
+  }
+
+  /** Si no se puede emitir, la factura queda «Sin confirmar» para emitirla a mano. */
+  private async issueInstallment(invoice: Invoice): Promise<Invoice> {
+    if (!this.invoicesService || invoice.status !== InvoiceStatus.UNCONFIRMED) return invoice;
+    try {
+      return await this.invoicesService.updateStatus(invoice.id, InvoiceStatus.ISSUED);
+    } catch (error) {
+      this.logger.error(`Installment invoice ${invoice.code} was created but could not be issued: ${error.message}`);
+      return invoice;
+    }
   }
 
   private async shouldGenerateInvoice(contract: Contract, currentDate: Date): Promise<boolean> {
