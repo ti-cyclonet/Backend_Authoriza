@@ -12,7 +12,6 @@ import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { ImageService } from 'src/images/image.service';
 import { EntityCodeService } from 'src/entity-codes/services/entity-code.service';
 import { Contract } from 'src/contract/entities/contract.entity';
-import { ContractStatus } from 'src/contract/enums/contract-status.enum';
 import { User } from 'src/users/entities/user.entity';
 import { UsageLimitVariablesService } from 'src/usage-limit-variables/usage-limit-variables.service';
 import { CreateUsageLimitVariableDto } from 'src/usage-limit-variables/dto/create-usage-limit-variable.dto';
@@ -277,20 +276,19 @@ export class PackageService {
     });
 
     if (!pkg) {
-      throw new BadRequestException('Package not found');
+      throw new BadRequestException('No se encontró el plan.');
     }
 
-    // Verificar si tiene contratos activos
-    const activeContracts = await this.contractRepository.count({
-      where: { 
-        package: { id },
-        status: ContractStatus.ACTIVE
-      }
+    // Borrar el plan borra en cascada sus contratos y los roles ligados a ellos:
+    // no se permite si tiene alguno, en cualquier estado (también los eliminados)
+    const contracts = await this.contractRepository.count({
+      where: { package: { id } },
+      withDeleted: true,
     });
 
-    if (activeContracts > 0) {
+    if (contracts > 0) {
       throw new ConflictException(
-        `Cannot delete package. It has ${activeContracts} active contract(s). Please terminate all contracts first.`
+        `No se puede eliminar "${pkg.name}": tiene ${contracts} contrato(s), contando los cancelados y suspendidos. Eliminarlo borraría también ese historial.`,
       );
     }
 
@@ -306,7 +304,7 @@ export class PackageService {
     }
 
     await this.packageRepository.remove(pkg);
-    return { message: 'Package deleted successfully' };
+    return { message: 'Plan eliminado correctamente.' };
   }
 
   async findContractedByUser(userId: string) {
