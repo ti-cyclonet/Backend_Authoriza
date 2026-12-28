@@ -8,7 +8,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
-import { OnpremLicense, normalizeInstallationCode, signLicense } from './license-format';
+import { OnpremLicense, signLicense } from './license-format';
+import { INVALID_INSTALLATION_CODE, prettyInstallationCode as pretty, validInstallationCode } from './installation-code';
 import { privateKeyFromEnv } from './onprem-licenses.service';
 import { OnpremTrialLicense } from './onprem-trial-license.entity';
 import { OnpremTrialInstallerDownload } from './onprem-trial-installer-download.entity';
@@ -45,13 +46,7 @@ export function normalizeDocument(doc: string): string {
   return d.replace(/[^0-9A-Z]/g, '');
 }
 
-/** El código de instalación es base32 de Crockford: 16 caracteres sin I, L, O, U. */
-export function validInstallationCode(code: string): string | null {
-  const n = normalizeInstallationCode(code);
-  return /^[0-9A-HJKMNP-TV-Z]{16}$/.test(n) ? n : null;
-}
-
-const pretty = (n: string) => n.match(/.{4}/g)!.join('-');
+export { validInstallationCode };
 
 function slug(text: string): string {
   return (text || 'cliente').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 40) || 'cliente';
@@ -142,7 +137,7 @@ export class OnpremTrialsService {
     const email = String(dto?.email || '').trim().slice(0, 255) || null;
     if (documentNumber.length < 5) throw new BadRequestException('Indica el NIT o documento del cliente.');
     if (!customerName) throw new BadRequestException('Indica el nombre o razón social del cliente.');
-    if (!code) throw new BadRequestException('El código de instalación no es válido: son 16 caracteres, como 7K2M-QX9D-4HVA-R8TN.');
+    if (!code) throw new BadRequestException(INVALID_INSTALLATION_CODE);
 
     const previous = await this.trials.findOne({ where: [{ documentNumber }, { installationCode: code }] });
     if (previous) throw new ConflictException(this.alreadyUsed(previous, documentNumber));

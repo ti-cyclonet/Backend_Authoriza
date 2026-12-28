@@ -79,6 +79,11 @@ export class Contract {
   @Column({ type: 'jsonb', nullable: true })
   paymentPlan?: PaymentPlan | null;
 
+  // InOut en sitio: código del servidor autorizado (16 caracteres, sin guiones).
+  // Las licencias del contrato solo sirven en esa instalación.
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  onpremInstallationCode?: string | null;
+
   @Column({ type: 'date' })
   startDate: Date;
 

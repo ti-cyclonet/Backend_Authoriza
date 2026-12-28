@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, U
 import { ApiOperation } from '@nestjs/swagger';
 import { AdminAuthorizaGuard } from '../platform-costs/admin-authoriza.guard';
 import { IssueLicenseDto, OnpremLicensesService } from './onprem-licenses.service';
-import { InstallerRequester, OnpremInstallersService } from './onprem-installers.service';
+import { DeliverInstallerDto, InstallerRequester, OnpremInstallersService } from './onprem-installers.service';
 import { IssueTrialDto, OnpremTrialsService, TrialInstallerDto } from './onprem-trials.service';
 import { ManualRequestDto, OnpremRequestsService, SendInstallerDto } from './onprem-requests.service';
 import { OnpremRequestStatus } from './onprem-trial-request.entity';
@@ -90,7 +90,7 @@ export class OnpremLicensesController {
     return this.trials.list(Number(limit) || 50);
   }
 
-  @ApiOperation({ summary: 'Emite el archivo de licencia firmado de InOut en sitio para un contrato activo (solo adminAuthoriza)' })
+  @ApiOperation({ summary: 'Emite el archivo de licencia firmado de InOut en sitio para un contrato activo, amarrado al código de su instalación (solo adminAuthoriza)' })
   @Post()
   issue(@Body() dto: IssueLicenseDto, @Req() req: any) {
     return this.service.issue(dto, requester(req).email);
@@ -102,11 +102,11 @@ export class OnpremLicensesController {
     return this.installers.status(contractId);
   }
 
-  @ApiOperation({ summary: 'Entrega el instalador: enlace firmado de S3 (24–48 h) + licencia .lic del contrato; solo contratos activos y al día' })
+  @ApiOperation({ summary: 'Entrega el instalador (enlace firmado de S3, 24–48 h) y, con validUntil y el código de la instalación, la licencia .lic amarrada a ese servidor; solo contratos activos y al día' })
   @Post('installer/:contractId')
   deliverInstaller(
     @Param('contractId', ParseUUIDPipe) contractId: string,
-    @Body() dto: { validUntil: string; version?: string },
+    @Body() dto: DeliverInstallerDto,
     @Req() req: any,
   ) {
     return this.installers.deliver(contractId, dto, requester(req));
