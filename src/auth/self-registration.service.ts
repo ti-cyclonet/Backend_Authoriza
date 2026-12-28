@@ -32,6 +32,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { LogsService } from '../logs/logs.service';
 import { LogAction } from '../logs/entities/log.entity';
 import { SelfRegisterDto, VerifyRegistrationDto } from './dto/self-register.dto';
+import { assertSelfService, isFreeContract } from '../package/custom-price';
 import { ConsentsService, ConsentInput, RequestMeta } from '../consents/consents.service';
 import { AppRegistrationInput, BASE_APPS, BaseApp } from './base-apps';
 import { usageAccessState, findUsageContract, createUsageContract, linkUsageRoles } from './usage-contracts';
@@ -90,6 +91,7 @@ export class SelfRegistrationService {
       relations: ['usageLimitVariables'],
     });
     if (!pkg) throw new BadRequestException('Paquete no encontrado');
+    assertSelfService(pkg);
 
     // 2. Check email uniqueness
     const principalExists = await this.userRepository.findOne({
@@ -509,7 +511,7 @@ export class SelfRegistrationService {
         (v) => v.variableName === 'nDiasUso',
       );
       const isFree =
-        Number(contract.package?.price) === 0 ||
+        isFreeContract(contract.package, contract.value) ||
         (nDiasUso && nDiasUso.maxValue > 0);
 
       let contractActivated = false;
@@ -964,6 +966,7 @@ export class SelfRegistrationService {
       relations: ['usageLimitVariables'],
     });
     if (!pkg) throw new BadRequestException('Paquete no encontrado');
+    assertSelfService(pkg);
 
     // Aceptación de términos/datos al contratar el nuevo plan (opcional aquí:
     // Kiri también usa este endpoint y aún no la envía)
