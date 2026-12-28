@@ -14,6 +14,7 @@ import { User } from '../users/entities/user.entity';
 import { GlobalParametersForInvoices } from '../global-parameters-invoices/entities/global-parameters-for-invoices.entity';
 import { notificarFacturaAKiri } from './kiri-invoice-notifier';
 import { duplicateMessage, normalizeReference } from './payment-reference';
+import { billingAccountId } from '../common/access/billing-account';
 
 @Injectable()
 export class InvoicesService {
@@ -52,20 +53,6 @@ export class InvoicesService {
     return await this.invoiceRepository.save(invoice);
   }
 
-  /**
-   * Cuenta cuyas facturas se consultan. Quien tiene contrato propio paga las
-   * suyas, aunque además sea cliente u operador de otros negocios. Solo quien no
-   * tiene contrato usa su titular, y si depende de varios no se adivina: elegir
-   * uno cualquiera le mostraría las facturas de otra empresa.
-   */
-  private async billingAccountId(tenantId: string): Promise<string> {
-    const manager = this.invoiceRepository.manager;
-    const own = await manager.query(`SELECT 1 FROM contract WHERE "userId" = $1 LIMIT 1`, [tenantId]);
-    if (own.length) return tenantId;
-    const principals = await this.userDependencyRepository.find({ where: { dependentUserId: tenantId, status: 'ACTIVE' } });
-    return principals.length === 1 ? principals[0].principalUserId : tenantId;
-  }
-
   async findAll(tenantId?: string): Promise<any[]> {
     const queryBuilder = this.invoiceRepository
       .createQueryBuilder('invoice')
@@ -81,7 +68,7 @@ export class InvoicesService {
     if (tenantId) {
       this.logger.log(`Finding invoices for tenantId: ${tenantId}`);
       
-      const principalId = await this.billingAccountId(tenantId);
+      const principalId = await billingAccountId(this.invoiceRepository.manager, tenantId);
 
       queryBuilder.andWhere('invoice.userId = :principalId', { principalId });
     }

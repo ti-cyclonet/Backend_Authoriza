@@ -25,6 +25,11 @@ import { UserRolesService } from '../user-roles/user-roles.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { assertCustomValue, isFreeContract } from '../package/custom-price';
 
+/** Estados en los que el cliente ya no puede firmar. */
+const CLOSED_FOR_SIGNATURE = [
+  ContractStatus.CANCELLED, ContractStatus.SUSPENDED, ContractStatus.EXPIRED, ContractStatus.TERMINATED, ContractStatus.DELETED,
+];
+
 @Injectable()
 export class ContractService {
 
@@ -517,6 +522,12 @@ export class ContractService {
 
     if (contract.clientSignedAt) {
       throw new BadRequestException('El cliente ya ha firmado este contrato.');
+    }
+
+    // Firmar activa el contrato: uno cancelado o vencido no puede revivir así, y
+    // uno suspendido por falta de pago se reactiva pagando, no firmando.
+    if (CLOSED_FOR_SIGNATURE.includes(contract.status)) {
+      throw new BadRequestException('Este contrato ya no está vigente y no se puede firmar.');
     }
 
     // El firmante es el usuario autenticado: el dueño o un dependiente firmante autorizado.
