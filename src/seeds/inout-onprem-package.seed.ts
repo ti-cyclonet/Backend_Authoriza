@@ -5,23 +5,20 @@ import { ConfigurationPackage } from '../configuration-package/entities/configur
 import { Rol } from '../roles/entities/rol.entity';
 import { EntityCodeService } from '../entity-codes/services/entity-code.service';
 import { EntityCode } from '../entity-codes/entities/entity-code.entity';
+import { INOUT_ONPREM_PACKAGE_NAME, onpremPackageEnabled } from '../package/custom-price';
 
-export const INOUT_ONPREM_PACKAGE_NAME = 'INOUT ON-PREMISE';
-
-/** Solo en instalaciones on-premise de InOut (Backend_Inout/onprem): ONPREM_INOUT_PACKAGE=true. */
-export function onpremPackageEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return String(env.ONPREM_INOUT_PACKAGE || '').toLowerCase() === 'true';
-}
 
 /**
- * Paquete de InOut para instalaciones en un servidor propio (red privada / VPN):
- * todo ilimitado, precio 0 y sin facturación (isBillable=false), así que el
- * contrato se activa al confirmar el registro y Authoriza no le genera facturas
- * ni lo suspende. No se muestra en el landing ni en los cambios de plan.
+ * Paquete de InOut para instalaciones en un servidor propio (red privada / VPN),
+ * todo ilimitado. No se muestra en el landing ni en los cambios de plan.
+ *  - En el servidor del cliente (ONPREM_INOUT_PACKAGE=true): sin facturación, el
+ *    contrato se activa al confirmar el registro.
+ *  - En la nube: es el plan con el que CycloNet crea el contrato del cliente. Se
+ *    factura por el valor pactado en el contrato (no tiene precio de lista).
  */
 export default class InoutOnpremPackageSeed {
   async run(dataSource: DataSource): Promise<void> {
-    if (!onpremPackageEnabled()) return;
+    const local = onpremPackageEnabled();
 
     const packageRepo = dataSource.getRepository(Package);
     const ulvRepo = dataSource.getRepository(UsageLimitVariable);
@@ -35,9 +32,11 @@ export default class InoutOnpremPackageSeed {
         name: INOUT_ONPREM_PACKAGE_NAME,
         code: await entityCodeService.generateCode('Package'),
         displayName: 'InOut On-Premise',
-        description: 'Instalación de InOut en un servidor propio: todos los módulos, sin límites y sin facturación de CycloNet.',
+        description: local
+          ? 'Instalación de InOut en un servidor propio: todos los módulos, sin límites y sin facturación de CycloNet.'
+          : 'InOut en el servidor del cliente: todos los módulos y sin límites. El valor se pacta en cada contrato.',
         price: 0,
-        isBillable: false,
+        isBillable: !local,
         showInLanding: false,
         displayOrder: 99,
         isHighlighted: false,
