@@ -87,7 +87,7 @@ export class PartnerLiquidationsService {
       .innerJoin('c.package', 'p')
       .select(['c.id', 'c.status', 'c.endDate'])
       .where('c.userId = :userId', { userId: r.userId })
-      .andWhere('c.value > 0').andWhere('p.price > 0').andWhere('p.isBillable <> false')
+      .andWhere('c.value > 0').andWhere('p.isBillable <> false')
       .getMany();
     const ended = paid.filter((c) => c.status === 'EXPIRED' || c.status === 'RENEWED').map((c) => c.endDate).filter(Boolean) as Date[];
     const lastNaturalEnd = ended.length ? new Date(Math.max(...ended.map((d) => new Date(d).getTime()))) : null;

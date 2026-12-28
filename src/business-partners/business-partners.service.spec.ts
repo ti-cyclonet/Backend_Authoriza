@@ -82,6 +82,27 @@ describe('Socios comerciales: captura y activación', () => {
     expect(referrals.rows[0].status).toBe('NOT_ELIGIBLE');
   });
 
+  it('InOut en sitio, sin precio de lista: la comisión sale del valor pactado, también si se corrige antes de activar', async () => {
+    const onprem = { id: 'onp', name: 'INOUT ON-PREMISE', price: 0, isBillable: true };
+    const c = contrato({ package: onprem, value: 2400000, mode: 'ANNUAL', freeMonthsCredit: 0 });
+    const { service, referrals } = montar({ contratos: [c], politicas: [general] });
+    expect((await service.captureReferral('SC-0001', 'c1', 'ADMIN')).applied).toBe(true);
+    c.value = 3000000;
+    await service.refreshPendingBase('c1');
+    c.status = 'ACTIVE';
+    await service.sweepPending();
+    expect(referrals.rows[0]).toEqual(expect.objectContaining({ status: 'ACTIVE', baseValue: '3000000', commissionTotal: '300000' }));
+    c.value = 1;
+    await service.refreshPendingBase('c1');
+    expect(referrals.rows[0].capturedBase).toBe('3000000');
+  });
+
+  it('el código del administrador se revisa antes de crear el contrato', async () => {
+    const { service } = montar();
+    await expect(service.assertActiveCode(' sc-0001')).resolves.toBeUndefined();
+    await expect(service.assertActiveCode('SC-9999')).rejects.toThrow('no existe o está inactivo');
+  });
+
   it('al activarse el contrato fija la comisión y programa las cuotas mensuales', async () => {
     const { service, referrals, contracts } = montar({ politicas: [general] });
     await service.captureReferral('SC-0001', 'c1', 'REGISTRO');

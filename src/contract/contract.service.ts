@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -26,6 +27,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { assertCustomValue, isFreeContract } from '../package/custom-price';
 import { assertInvoicedUnchanged, hasPaymentPlan, normalizePaymentPlan, paymentPlanLabel } from './payment-plan';
 import { termMonths } from '../business-partners/partner-commission-rules';
+import { BusinessPartnersService } from '../business-partners/business-partners.service';
 import { Invoice } from '../invoices/entities/invoice.entity';
 
 /** Estados en los que el cliente ya no puede firmar. */
@@ -52,9 +54,11 @@ export class ContractService {
     private readonly logsService: LogsService,
     private readonly userRolesService: UserRolesService,
     private readonly notificationsService: NotificationsService,
+    // Opcional para los tests que arman el servicio a mano
+    @Optional() private readonly businessPartners?: BusinessPartnersService,
   ) {}
 
-  async create(dto: CreateContractDto) {
+  async create(dto: CreateContractDto, createdBy?: string) {
     const user = await this.userRepository.findOne({
       where: { id: dto.userId },
     });
@@ -71,6 +75,9 @@ export class ContractService {
     if (dto.codePrefix) {
       await this.validateCodePrefix(dto.codePrefix, dto.userId);
     }
+
+    const partnerCode = dto.partnerCode?.trim();
+    if (partnerCode) await this.businessPartners?.assertActiveCode(partnerCode);
 
     const code = await this.entityCodeService.generateCode('Contract');
 
@@ -111,7 +118,18 @@ export class ContractService {
       this.logger.warn(`Failed to notify adminFactonet: ${err.message}`)
     );
 
-    return savedContract;
+    if (!partnerCode || !this.businessPartners) return savedContract;
+    return { ...savedContract, partner: await this.capturePartner(partnerCode, savedContract.id, createdBy) };
+  }
+
+  /** El contrato ya existe: si el socio no se pudo registrar, se informa y se asigna luego en Socios. */
+  private async capturePartner(code: string, contractId: string, createdBy?: string) {
+    try {
+      return await this.businessPartners!.captureReferral(code, contractId, 'ADMIN', `${createdBy || 'admin'} · Al crear el contrato`);
+    } catch (err) {
+      this.logger.error(`Partner code on contract ${contractId}: ${err.message}`);
+      return { applied: false, reason: 'No se pudo registrar el socio. Asígnalo desde Socios.' };
+    }
   }
 
   async findOne(id: string) {
@@ -222,6 +240,12 @@ export class ContractService {
     });
 
     const savedContract = await this.contractRepository.save(contract);
+
+    if ([dto.value, dto.packageId, dto.startDate, dto.endDate].some((v) => v !== undefined)) {
+      await this.businessPartners?.refreshPendingBase(id).catch((err) =>
+        this.logger.warn(`Error refreshing partner commission base: ${err.message}`),
+      );
+    }
 
     // Si el paquete cambió, invalidar cache de límites en las aplicaciones cliente
     if (dto.packageId) {
