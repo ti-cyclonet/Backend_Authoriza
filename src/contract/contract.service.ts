@@ -29,6 +29,7 @@ import { assertInvoicedUnchanged, hasPaymentPlan, normalizePaymentPlan, paymentP
 import { termMonths } from '../business-partners/partner-commission-rules';
 import { BusinessPartnersService } from '../business-partners/business-partners.service';
 import { Invoice } from '../invoices/entities/invoice.entity';
+import { ContractNovelty, NOVELTY_INVOICE_STATUSES, contractNovelties, todayInColombia } from './contract-novelties';
 
 /** Estados en los que el cliente ya no puede firmar. */
 const CLOSED_FOR_SIGNATURE = [
@@ -449,7 +450,21 @@ export class ContractService {
       order: { updatedAt: 'DESC', id: 'ASC' },
     });
 
-    return { data: contracts, total, limit, offset, totalPages: Math.ceil(total / limit) };
+    const data = await this.withNovelties(contracts);
+    return { data, total, limit, offset, totalPages: Math.ceil(total / limit) };
+  }
+
+  /** Agrega a cada contrato lo que pide atención (mora, firmas, vencimiento…). */
+  private async withNovelties(contracts: Contract[]): Promise<(Contract & { novelties: ContractNovelty[] })[]> {
+    if (!contracts.length) return [];
+    const invoices = await this.contractRepository.manager.getRepository(Invoice).find({
+      where: { contractId: In(contracts.map((c) => c.id)), status: In(NOVELTY_INVOICE_STATUSES) },
+      loadEagerRelations: false,
+    });
+    const today = todayInColombia();
+    return contracts.map((c) =>
+      Object.assign(c, { novelties: contractNovelties(c, invoices.filter((i) => i.contractId === c.id), today) }),
+    );
   }
 
   /** URL desde la que el servidor puede leer el PDF del contrato (firmada en Cloudinary). */
