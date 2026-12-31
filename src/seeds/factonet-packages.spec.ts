@@ -20,6 +20,12 @@ describe('Planes de FactoNet para empresas', () => {
     expect([v('FACTONET INICIA', 'fLecturaIA'), v('FACTONET PRO', 'fLecturaIA'), v('FACTONET EMPRESA', 'fConciliacion')]).toEqual([0, 1, 1]);
   });
 
+  it('cupos de cobranza: clientes activos y cobros al mes', () => {
+    const planes = ['FACTONET INICIA', 'FACTONET PRO', 'FACTONET EMPRESA'];
+    expect(planes.map((p) => v(p, 'nClientesCobro'))).toEqual([20, 150, 999999]);
+    expect(planes.map((p) => v(p, 'nCobrosMes'))).toEqual([30, 300, 2000]);
+  });
+
   it('tras verificar el correo, un plan de FactoNet lleva al login de FactoNet', () => {
     expect(appTarget({ package: { targetApplication: 'FactoNet' } }).name).toBe('FactoNet');
     expect(appTarget({ package: { targetApplication: 'Inout' } }).name).toBe('InOut');

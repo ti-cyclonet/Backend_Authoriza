@@ -26,4 +26,12 @@ describe('PackageService.findForLanding', () => {
     ]);
     expect(plan.trialDays).toBe(30);
   });
+
+  it('no anuncia los cupos de cobranza de FactoNet mientras no se publique', async () => {
+    const vars = [{ ...v('nComprobantes', 'Comprobantes al mes', 150), targetApplication: 'FactoNet' }, { ...v('nClientesCobro', 'Clientes a los que puedes cobrar', 20), targetApplication: 'FactoNet' }];
+    const repo = { find: jest.fn(async () => [{ id: 'p', name: 'FACTONET INICIA', price: 59000, images: [], usageLimitVariables: vars }]) };
+    const [plan] = await new (PackageService as any)(repo, {}, {}, {}, {}).findForLanding('FactoNet');
+    expect(plan.features).toEqual(['150 Comprobantes al mes']);
+    expect(plan.comparison.map((c: any) => c.key)).toEqual(['nComprobantes']);
+  });
 });
