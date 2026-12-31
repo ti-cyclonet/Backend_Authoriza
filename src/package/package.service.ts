@@ -19,6 +19,13 @@ import { v2 as cloudinary } from 'cloudinary';
 import * as fs from 'fs';
 import * as path from 'path';
 
+/**
+ * Límites que ya se aplican pero todavía no se anuncian en las landings: la
+ * cobranza de FactoNet se publica cuando estén contratos, facturación
+ * recurrente y recordatorios. Al anunciarla, quitar sus variables de aquí.
+ */
+const NOT_ANNOUNCED = new Set(['nClientesCobro', 'nCobrosMes']);
+
 @Injectable()
 export class PackageService {
   constructor(
@@ -366,6 +373,7 @@ export class PackageService {
         v.variableName === 'nDiasUso' ? 2 : v.limitType === 'feature' ? 0 : 1;
       const variables = (pkg.usageLimitVariables || [])
         .filter(v => !application || v.targetApplication.toLowerCase() === application.toLowerCase())
+        .filter(v => !NOT_ANNOUNCED.has(v.variableName))
         .map((v, i) => ({ v, i }))
         .sort((a, b) => rank(a.v) - rank(b.v) || a.i - b.i)
         .map(({ v }) => v);
