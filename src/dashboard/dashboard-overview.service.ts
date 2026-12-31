@@ -4,8 +4,10 @@ import { Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import { Invoice, InvoiceStatus } from '../invoices/entities/invoice.entity';
 import { Contract } from '../contract/entities/contract.entity';
+import { toYmd } from '../contract/payment-plan';
 import { ContractStatus } from '../contract/enums/contract-status.enum';
 import { LogsService } from '../logs/logs.service';
+import { EXPIRING_DAYS, todayInColombia } from '../contract/contract-novelties';
 import { CLIENT_ROLE, DashboardCustomersService } from './dashboard-customers.service';
 
 /** Colombia no tiene horario de verano: UTC-5 fijo. */
@@ -30,6 +32,10 @@ function bogotaDateKey(d: Date): string {
 const num = (v: any) => Number(v) || 0;
 /** Cuántos registros recientes de cada tipo se comparan para detectar novedades. */
 const NEWS_LIMIT = 10;
+/** Contratos vencidos o por vencer que se traen (el panel muestra los primeros y cuenta todos). */
+const ALERTS_LIMIT = 100;
+/** Días de un día a otro ('YYYY-MM-DD' o la fecha que entrega la base). */
+const daysFrom = (from: string, to: Date | string) => Math.round((Date.parse(toYmd(to)!) - Date.parse(from)) / DAY_MS);
 const UNPAID = Object.values(InvoiceStatus).filter((s) => s !== InvoiceStatus.PAID);
 
 /**
@@ -55,7 +61,7 @@ export class DashboardOverviewService {
     const todayStart = bogotaDayStart(now);
     const weekStart = bogotaDayStart(now, -6);
     const signupsStart = bogotaDayStart(now, -13);
-    const in30Days = new Date(now.getTime() + 30 * DAY_MS);
+    const today = todayInColombia(now);
     const last24h = new Date(now.getTime() - DAY_MS);
 
     const inv = () => this.invoiceRepository.createQueryBuilder('i');
@@ -77,7 +83,7 @@ export class DashboardOverviewService {
       billedSeriesRaw, collectedSeriesRaw,
       recentLogs, einvoicingRaw,
       newsContracts, newsInvoices, newsUsers, newsPayments,
-      onpremRaw,
+      onpremRaw, expiredList,
     ] = await Promise.all([
       collected(monthStart, now),
       collected(prevMonthStart, monthStart),
@@ -104,8 +110,8 @@ export class DashboardOverviewService {
         .leftJoin('c.user', 'u').leftJoin('c.package', 'p')
         .select(['c.id AS id', 'c.code AS code', 'c.endDate AS "endDate"', 'u.strUserName AS client', 'p.name AS package'])
         .where('c.status = :s', { s: ContractStatus.ACTIVE })
-        .andWhere('c.endDate BETWEEN :now AND :limit', { now, limit: in30Days })
-        .orderBy('c.endDate', 'ASC').limit(5).getRawMany(),
+        .andWhere('c.endDate BETWEEN CAST(:today AS date) AND CAST(:today AS date) + CAST(:days AS int)', { today, days: EXPIRING_DAYS })
+        .orderBy('c.endDate', 'ASC').limit(ALERTS_LIMIT).getRawMany(),
       inv().leftJoin('i.user', 'u')
         .select(['i.id AS id', 'i.code AS code', 'i.value AS value', 'i.expirationDate AS "expirationDate"', 'u.strUserName AS client'])
         .where('i.status IN (:...unpaid)', { unpaid: UNPAID }).andWhere('i.expirationDate < :now', { now })
@@ -170,6 +176,13 @@ export class DashboardOverviewService {
           WHERE status IN ('PENDING', 'INSTALLER_SENT')
           ORDER BY "createdAt" DESC LIMIT 20`,
       ).catch(() => []),
+      // Ya pasó su fecha de fin y siguen activos: nadie los cierra ni los renueva solos
+      this.contractRepository.createQueryBuilder('c')
+        .leftJoin('c.user', 'u').leftJoin('c.package', 'p')
+        .select(['c.id AS id', 'c.code AS code', 'c.endDate AS "endDate"', 'u.strUserName AS client', 'p.name AS package'])
+        .where('c.status = :s', { s: ContractStatus.ACTIVE })
+        .andWhere('c.endDate < CAST(:today AS date)', { today })
+        .orderBy('c.endDate', 'ASC').limit(ALERTS_LIMIT).getRawMany(),
     ]);
 
     // Series: últimos 6 meses (facturado vs recaudado) y registros de 14 días
@@ -236,7 +249,8 @@ export class DashboardOverviewService {
         activeUsers24h: new Set(logins24.map((l) => l.userId).filter(Boolean)).size,
       },
       alerts: {
-        expiringContracts: expiringList.map((c) => ({ ...c, daysLeft: Math.ceil((new Date(c.endDate).getTime() - now.getTime()) / DAY_MS) })),
+        expiringContracts: expiringList.map((c) => ({ ...c, daysLeft: daysFrom(today, c.endDate) })),
+        expiredContracts: expiredList.map((c) => ({ ...c, daysExpired: -daysFrom(today, c.endDate) })),
         overdueInvoices: overdueList.map((i) => ({ ...i, value: num(i.value), daysOverdue: Math.floor((now.getTime() - new Date(i.expirationDate).getTime()) / DAY_MS) })),
         // Negocios que pidieron la facturación electrónica: datos fiscales y numeración listos o pendientes
         einvoicingRequests: einvoicingRaw.map((r: any) => ({

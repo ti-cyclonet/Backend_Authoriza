@@ -11,10 +11,12 @@ import { Contract } from '../contract/entities/contract.entity';
 import { jwtConstants } from '../auth/constants';
 import { EntityCodesModule } from '../entity-codes/entity-codes.module';
 import { LogsModule } from '../logs/logs.module';
+import { EcosystemService } from './ecosystem/ecosystem.service';
+import { ContractMonthlySnapshot, ContractPlanChange } from './ecosystem/ecosystem.entities';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, Invoice, Contract]),
+    TypeOrmModule.forFeature([User, Invoice, Contract, ContractMonthlySnapshot, ContractPlanChange]),
     JwtModule.register({
       secret: jwtConstants.secret,
       signOptions: { expiresIn: '1h' },
@@ -23,7 +25,7 @@ import { LogsModule } from '../logs/logs.module';
     LogsModule
   ],
   controllers: [DashboardController],
-  providers: [DashboardService, DashboardOverviewService, DashboardCustomersService],
+  providers: [DashboardService, DashboardOverviewService, DashboardCustomersService, EcosystemService],
   exports: [DashboardService]
 })
 export class DashboardModule {}
