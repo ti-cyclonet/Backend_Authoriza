@@ -51,6 +51,17 @@ Obtiene estadísticas generales del sistema.
 }
 ```
 
+### GET /dashboard/ecosystem
+Uso y salud de cada app, clientes en riesgo, conversión de gratis a pago y movimiento del ingreso mensual.
+
+**Autenticación:** solo adminAuthoriza (JWT)
+
+- **Uso:** pregunta a cada app `GET /api/internal/metrics` con `x-internal-key` (InOut, Kiri, Shotra, Magenta y Kotiza; FactoNet solo se revisa que responda). Se guarda 5 minutos. Si una app falla, las demás se muestran igual.
+- **Direcciones:** `INOUT_API_URL`, `FACTONET_API_URL`, `KIRI_API_URL`, `SHOTRA_API_URL`, `MAGENTA_API_URL` y `KOTIZA_API_URL`; sin ellas, en producción usa el nombre del contenedor (`http://cyclonet-<app>-api:<puerto>`).
+- **Despliegues:** última ejecución de `deploy.yml` en `master`, según GitHub Actions. Se guarda 20 minutos.
+- **Ingreso:** se compara con el cierre del mes anterior (`contract_monthly_snapshots`, se guarda cada noche a las 11:55 p. m. y al arrancar).
+- **Conversión:** usa los contratos y, si el plan cambió sobre el mismo contrato, `contract_plan_changes`.
+
 ### GET /dashboard/invoices/stats
 Obtiene estadísticas de facturas filtradas por rango de fechas.
 
