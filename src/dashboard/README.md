@@ -73,6 +73,9 @@ Obtiene estadísticas de facturas filtradas por rango de fechas.
 
 **Ejemplo:** `/dashboard/invoices/stats?startDate=2024-01-01&endDate=2024-01-31`
 
+### Actividad del inicio (`timeline` en GET /dashboard/overview)
+Línea de tiempo de 30 días armada con los datos del negocio (pagos, facturas, contratos, firmas, cambios de plan, registros y solicitudes), no solo con `system_logs`. Registro, contrato y firma de corrido son una sola línea; la facturación de un día (3 o más) y los clientes de una tienda en el mismo día se resumen; los accesos van uno por persona y día. El registro guarda hasta 500 accesos y 500 eventos de lo demás, con cupos separados.
+
 ### GET /dashboard/recent-activity
 Obtiene actividad reciente del sistema (últimos 5 registros de cada entidad).
 
