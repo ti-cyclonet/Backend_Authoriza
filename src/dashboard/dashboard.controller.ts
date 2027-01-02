@@ -4,6 +4,7 @@ import { DashboardService } from './dashboard.service';
 import { DashboardOverviewService } from './dashboard-overview.service';
 import { AdminAuthorizaGuard } from '../platform-costs/admin-authoriza.guard';
 import { DashboardStatsDto } from './dto/dashboard-stats.dto';
+import { EcosystemService } from './ecosystem/ecosystem.service';
 import { DateRangeDto } from './dto/date-range.dto';
 import { AllowRoles, PLATFORM_ADMIN } from '../common/access/roles';
 
@@ -14,6 +15,7 @@ export class DashboardController {
   constructor(
     private readonly dashboardService: DashboardService,
     private readonly overviewService: DashboardOverviewService,
+    private readonly ecosystemService: EcosystemService,
   ) {}
 
   /** Indicadores, alertas y series del Dashboard (el front lo consulta cada 30 s).
@@ -22,6 +24,14 @@ export class DashboardController {
   @UseGuards(AdminAuthorizaGuard)
   async getOverview() {
     return this.overviewService.getOverview();
+  }
+
+  /** Uso y salud de cada app, clientes en riesgo, conversión y movimiento del
+   * ingreso. Va aparte porque consulta a las demás apps: el resumen no las espera. */
+  @Get('ecosystem')
+  @UseGuards(AdminAuthorizaGuard)
+  async getEcosystem() {
+    return this.ecosystemService.getIndicators();
   }
 
   @Get('stats')

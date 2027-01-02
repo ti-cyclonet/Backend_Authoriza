@@ -28,6 +28,7 @@ import { assertCustomValue, isFreeContract } from '../package/custom-price';
 import { assertInvoicedUnchanged, hasPaymentPlan, normalizePaymentPlan, paymentPlanLabel } from './payment-plan';
 import { termMonths } from '../business-partners/partner-commission-rules';
 import { BusinessPartnersService } from '../business-partners/business-partners.service';
+import { recordPlanChange } from '../dashboard/ecosystem/plan-changes';
 import { Invoice } from '../invoices/entities/invoice.entity';
 import { ContractNovelty, NOVELTY_INVOICE_STATUSES, contractNovelties, todayInColombia } from './contract-novelties';
 
@@ -241,6 +242,8 @@ export class ContractService {
     });
 
     const savedContract = await this.contractRepository.save(contract);
+
+    if (dto.packageId) await recordPlanChange(this.contractRepository.manager, id, contract.user?.id, previousPackage, contract.package);
 
     if ([dto.value, dto.packageId, dto.startDate, dto.endDate].some((v) => v !== undefined)) {
       await this.businessPartners?.refreshPendingBase(id).catch((err) =>

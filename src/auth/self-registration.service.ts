@@ -33,6 +33,7 @@ import { LogsService } from '../logs/logs.service';
 import { LogAction } from '../logs/entities/log.entity';
 import { SelfRegisterDto, VerifyRegistrationDto } from './dto/self-register.dto';
 import { assertSelfService, isFreeContract } from '../package/custom-price';
+import { recordPlanChange } from '../dashboard/ecosystem/plan-changes';
 import { ConsentsService, ConsentInput, RequestMeta } from '../consents/consents.service';
 import { AppRegistrationInput, BASE_APPS, BaseApp } from './base-apps';
 import { usageAccessState, findUsageContract, createUsageContract, linkUsageRoles } from './usage-contracts';
@@ -1236,6 +1237,7 @@ export class SelfRegistrationService {
 
     // For non-billable or non-Kiri: update the EXISTING contract in place.
     // No facturable -> valor 0; facturable -> price anual.
+    const previousPackage = contract.package;
     contract.package = { id: packageId } as any;
     contract.value = isBillable ? (pkg.price || 0) * 12 : 0;
     // Los planes que se toman por cuenta propia se cobran mes a mes
@@ -1256,6 +1258,7 @@ export class SelfRegistrationService {
     contract.clientSignedIp = firmadoPorAceptacion ? clientSignature!.ip : null;
 
     await this.contractRepository.save(contract);
+    await recordPlanChange(this.contractRepository.manager, contract.id, contract.user?.id, previousPackage, pkg);
 
     let activated = false;
     if (firmadoPorAceptacion && this.contractService) {
@@ -1273,7 +1276,7 @@ export class SelfRegistrationService {
       `Contract ${contract.code} upgraded to package "${pkg.name}" (price: ${pkg.price})`,
       contract.user?.id,
       contract.id,
-      { previousPackage: contract.package?.name, newPackage: pkg.name, newPrice: pkg.price },
+      { previousPackage: previousPackage?.name, newPackage: pkg.name, newPrice: pkg.price },
     );
 
     // Package upgrade: keep users active so they can sign the new contract.

@@ -51,6 +51,8 @@ export const FACTONET_PLANS: Plan[] = [
     vars: [
       { variableName: 'nComprobantes', displayName: 'Comprobantes al mes', maxValue: 150, limitType: 'quantity' },
       { variableName: 'nFacturasRecibidas', displayName: 'Facturas de proveedores al mes', maxValue: 30, limitType: 'quantity' },
+      { variableName: 'nClientesCobro', displayName: 'Clientes a los que puedes cobrar', maxValue: 20, limitType: 'quantity' },
+      { variableName: 'nCobrosMes', displayName: 'Cobros a tus clientes al mes', maxValue: 30, limitType: 'quantity' },
       ...FEATURES(0, 0, 0),
     ],
   },
@@ -67,6 +69,8 @@ export const FACTONET_PLANS: Plan[] = [
     vars: [
       { variableName: 'nComprobantes', displayName: 'Comprobantes al mes', maxValue: 600, limitType: 'quantity' },
       { variableName: 'nFacturasRecibidas', displayName: 'Facturas de proveedores al mes', maxValue: 150, limitType: 'quantity' },
+      { variableName: 'nClientesCobro', displayName: 'Clientes a los que puedes cobrar', maxValue: 150, limitType: 'quantity' },
+      { variableName: 'nCobrosMes', displayName: 'Cobros a tus clientes al mes', maxValue: 300, limitType: 'quantity' },
       ...FEATURES(1, 1, 0),
     ],
   },
@@ -83,6 +87,8 @@ export const FACTONET_PLANS: Plan[] = [
     vars: [
       { variableName: 'nComprobantes', displayName: 'Comprobantes al mes', maxValue: 999999, limitType: 'quantity' },
       { variableName: 'nFacturasRecibidas', displayName: 'Facturas de proveedores al mes', maxValue: 500, limitType: 'quantity' },
+      { variableName: 'nClientesCobro', displayName: 'Clientes a los que puedes cobrar', maxValue: 999999, limitType: 'quantity' },
+      { variableName: 'nCobrosMes', displayName: 'Cobros a tus clientes al mes', maxValue: 2000, limitType: 'quantity' },
       ...FEATURES(1, 1, 1),
     ],
   },
