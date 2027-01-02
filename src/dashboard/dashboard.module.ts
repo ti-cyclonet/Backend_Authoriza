@@ -11,6 +11,7 @@ import { Contract } from '../contract/entities/contract.entity';
 import { jwtConstants } from '../auth/constants';
 import { EntityCodesModule } from '../entity-codes/entity-codes.module';
 import { LogsModule } from '../logs/logs.module';
+import { ActivityService } from './activity/activity.service';
 import { EcosystemService } from './ecosystem/ecosystem.service';
 import { ContractMonthlySnapshot, ContractPlanChange } from './ecosystem/ecosystem.entities';
 
@@ -25,7 +26,7 @@ import { ContractMonthlySnapshot, ContractPlanChange } from './ecosystem/ecosyst
     LogsModule
   ],
   controllers: [DashboardController],
-  providers: [DashboardService, DashboardOverviewService, DashboardCustomersService, EcosystemService],
+  providers: [DashboardService, DashboardOverviewService, DashboardCustomersService, ActivityService, EcosystemService],
   exports: [DashboardService]
 })
 export class DashboardModule {}

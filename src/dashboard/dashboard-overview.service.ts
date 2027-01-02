@@ -8,6 +8,7 @@ import { toYmd } from '../contract/payment-plan';
 import { ContractStatus } from '../contract/enums/contract-status.enum';
 import { LogsService } from '../logs/logs.service';
 import { EXPIRING_DAYS, todayInColombia } from '../contract/contract-novelties';
+import { ActivityService } from './activity/activity.service';
 import { CLIENT_ROLE, DashboardCustomersService } from './dashboard-customers.service';
 
 /** Colombia no tiene horario de verano: UTC-5 fijo. */
@@ -51,6 +52,7 @@ export class DashboardOverviewService {
     @InjectRepository(Contract) private contractRepository: Repository<Contract>,
     private logsService: LogsService,
     private customersService: DashboardCustomersService,
+    private activityService: ActivityService,
   ) {}
 
   async getOverview() {
@@ -62,7 +64,6 @@ export class DashboardOverviewService {
     const weekStart = bogotaDayStart(now, -6);
     const signupsStart = bogotaDayStart(now, -13);
     const today = todayInColombia(now);
-    const last24h = new Date(now.getTime() - DAY_MS);
 
     const inv = () => this.invoiceRepository.createQueryBuilder('i');
     const collected = (from: Date, to: Date) =>
@@ -83,7 +84,7 @@ export class DashboardOverviewService {
       billedSeriesRaw, collectedSeriesRaw,
       recentLogs, einvoicingRaw,
       newsContracts, newsInvoices, newsUsers, newsPayments,
-      onpremRaw, expiredList,
+      onpremRaw, expiredList, recent,
     ] = await Promise.all([
       collected(monthStart, now),
       collected(prevMonthStart, monthStart),
@@ -183,6 +184,7 @@ export class DashboardOverviewService {
         .where('c.status = :s', { s: ContractStatus.ACTIVE })
         .andWhere('c.endDate < CAST(:today AS date)', { today })
         .orderBy('c.endDate', 'ASC').limit(ALERTS_LIMIT).getRawMany(),
+      this.activityService.getActivity(now),
     ]);
 
     // Series: últimos 6 meses (facturado vs recaudado) y registros de 14 días
@@ -208,9 +210,6 @@ export class DashboardOverviewService {
       else d.others++;
     }
 
-    // Accesos: el registro de actividad guarda los últimos ~100 eventos, así que
-    // es una muestra reciente (suficiente para "quién está entrando ahora").
-    const logins24 = recentLogs.filter((l) => l.action === 'LOGIN' && new Date(l.createdAt) >= last24h);
     const billedCount = num(billedMonth?.n);
 
     return {
@@ -245,8 +244,8 @@ export class DashboardOverviewService {
         unconfirmed: num(usersAgg?.unconfirmed),
         newToday: num(usersAgg?.today),
         newWeek: num(usersAgg?.week),
-        logins24h: logins24.length,
-        activeUsers24h: new Set(logins24.map((l) => l.userId).filter(Boolean)).size,
+        logins24h: recent.logins24h,
+        activeUsers24h: recent.activeUsers24h,
       },
       alerts: {
         expiringContracts: expiringList.map((c) => ({ ...c, daysLeft: daysFrom(today, c.endDate) })),
@@ -276,6 +275,8 @@ export class DashboardOverviewService {
       },
       series: { months, signups: days },
       customers,
+      timeline: recent.timeline,
+      // Lo usa el front anterior a la línea de tiempo
       activity: recentLogs.map((l) => ({ id: l.id, level: l.level, action: l.action, message: l.message, createdAt: l.createdAt })),
       news: {
         contracts: newsContracts.map((c) => ({ id: c.id, code: c.code, status: c.status, monthly: Math.round(num(c.value) / 12), client: c.client, package: c.package })),

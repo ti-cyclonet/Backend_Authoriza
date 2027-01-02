@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { SystemLog, LogLevel, LogAction } from './entities/log.entity';
+
+const MAX_ACCESS_LOGS = 500;
+const MAX_EVENT_LOGS = 500;
 
 @Injectable()
 export class LogsService {
@@ -51,13 +54,16 @@ export class LogsService {
     });
   }
 
+  /**
+   * Los accesos y lo demás tienen cupo aparte: los inicios de sesión son casi
+   * todo el registro y borraban lo importante (contratos, usuarios).
+   */
   async cleanOldLogs(): Promise<void> {
-    const count = await this.logRepository.count();
-    if (count >= 100) {
-      const logsToDelete = await this.logRepository.find({
-        order: { createdAt: 'ASC' },
-        take: 10
-      });
+    const access = In([LogAction.LOGIN, LogAction.LOGOUT]);
+    for (const [action, max] of [[access, MAX_ACCESS_LOGS], [Not(access), MAX_EVENT_LOGS]] as const) {
+      const count = await this.logRepository.count({ where: { action } });
+      if (count < max) continue;
+      const logsToDelete = await this.logRepository.find({ where: { action }, order: { createdAt: 'ASC' }, take: 10 });
       await this.logRepository.remove(logsToDelete);
     }
   }
